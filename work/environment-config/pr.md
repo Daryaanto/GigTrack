@@ -4,7 +4,7 @@ artifact: pr
 branch: environment-config
 base: main
 updated_commit: none
-pr: not created
+pr: https://github.com/Daryaanto/GigTrack/pull/2
 ---
 
 # Allow developers to configure the local API port

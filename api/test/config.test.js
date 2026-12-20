@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 const configUrl = new URL('../src/config.js', import.meta.url).href
+
+function createFixture(t, contents) {
+  const cwd = mkdtempSync(join(tmpdir(), 'gigtrack-config-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  if (contents !== undefined) writeFileSync(join(cwd, '.env'), contents)
+  return cwd
+}
 
 function runNode(args, { cwd, env = {}, status = 0 } = {}) {
   const inherited = Object.entries(process.env)
@@ -38,3 +49,18 @@ test('parsePort defaults only on absence and accepts ASCII decimal ports from 1 
     }
   `])
 })
+
+for (const entry of ['server.js', 'config.js']) {
+  const script = fileURLToPath(new URL(`../src/${entry}`, import.meta.url))
+  for (const { scenario, contents, env } of [
+    { scenario: 'invalid file PORT', contents: 'PORT=invalid-sentinel\n' },
+    { scenario: 'empty process override', contents: 'PORT=4101\n', env: { PORT: '' } }
+  ]) {
+    test(`${entry} rejects ${scenario} with a fixed diagnostic`, t => {
+      const cwd = createFixture(t, contents)
+      const result = runNode(['--env-file-if-exists=.env', script], { cwd, env, status: 1 })
+      assert.equal(result.stdout, '')
+      assert.equal(result.stderr, 'PORT must be an integer from 1 to 65535\n')
+    })
+  }
+}

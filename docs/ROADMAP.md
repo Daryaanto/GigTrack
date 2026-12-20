@@ -1,7 +1,7 @@
 # Roadmap
 
 - [x] Task 0: `workflow-setup`
-- [ ] Task 1.a: `express-foundation`
+- [x] Task 1.a: `express-foundation` ([PR #1](https://github.com/Daryaanto/GigTrack/pull/1))
 - [ ] Task 1.b: `environment-config`
 - [ ] Task 1.c: `request-logging`
 - [ ] Task 2.a: `vue-foundation`

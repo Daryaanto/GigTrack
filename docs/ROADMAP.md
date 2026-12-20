@@ -1,0 +1,22 @@
+# Roadmap
+
+- [x] Task 0: `workflow-setup`
+- [ ] Task 1.a: `express-foundation`
+- [ ] Task 1.b: `environment-config`
+- [ ] Task 1.c: `request-logging`
+- [ ] Task 2.a: `vue-foundation`
+- [ ] Task 2.b: `vue-routing`
+- [ ] Task 2.c: `pinia-setup`
+- [ ] Task 3.a: `firestore-connection`
+- [ ] Task 3.b: `firestore-rules`
+- [ ] Task 4.a: `read-api`
+- [ ] Task 4.b: `read-views`
+- [ ] Task 5: `seed-data`
+- [ ] Task 6: `authentication`
+- [ ] Task 7.a: `api-validation`
+- [ ] Task 7.b: `api-crud`
+- [ ] Task 8.a: `entity-form`
+- [ ] Task 8.b: `frontend-crud`
+- [ ] Task 9: `validation-feedback`
+- [ ] Task 10.a: `dashboard`
+- [ ] Task 10.b: `event-sorting`

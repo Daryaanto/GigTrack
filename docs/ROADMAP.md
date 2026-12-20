@@ -3,7 +3,7 @@
 - [x] Task 0: `workflow-setup`
 - [x] Task 1.a: `express-foundation` ([PR #1](https://github.com/Daryaanto/GigTrack/pull/1))
 - [x] Task 1.b: `environment-config` ([PR #2](https://github.com/Daryaanto/GigTrack/pull/2))
-- [ ] Task 1.c: `request-logging`
+- [x] Task 1.c: `request-logging` ([PR #3](https://github.com/Daryaanto/GigTrack/pull/3))
 - [ ] Task 2.a: `vue-foundation`
 - [ ] Task 2.b: `vue-routing`
 - [ ] Task 2.c: `pinia-setup`

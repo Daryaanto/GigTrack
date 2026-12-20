@@ -17,7 +17,7 @@ function createFixture(t, contents) {
 
 function runNode(args, { cwd, env = {}, status = 0 } = {}) {
   const inherited = Object.entries(process.env)
-    .filter(([name]) => !/^(PORT|NODE_OPTIONS)$/i.test(name))
+    .filter(([name]) => !/^(PORT|NODE_OPTIONS|FORCE_COLOR)$/i.test(name))
   const result = spawnSync(process.execPath, args, {
     cwd,
     env: { ...Object.fromEntries(inherited), ...env },

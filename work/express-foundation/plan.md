@@ -8,7 +8,7 @@ answers_critique_round: 0
 
 # Plan: Task 1.a — Express foundation
 
-**Pending human approval.** Independent plan critique is still pending.
+**Approved by the human reviewer.** Independent plan critique approved in round 1.
 
 ## Summary
 

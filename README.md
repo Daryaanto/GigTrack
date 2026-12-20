@@ -12,7 +12,7 @@ npm --prefix api test
 npm --prefix api start
 ```
 
-The configuration tests use isolated processes and temporary files. The HTTP health test opens and closes its own listener on an available port. For automatic restarts after source changes, use `npm --prefix api run dev`.
+The configuration tests use isolated processes and temporary files. The HTTP tests start their own listeners on available loopback ports. To check request logging alone, run `node --test api/test/request-logging.test.js`. For automatic restarts after source changes, use `npm --prefix api run dev`.
 
 In another terminal, check the running server. Replace 3000 if you configured a different port.
 
@@ -21,6 +21,18 @@ curl -i http://127.0.0.1:3000/api/health
 ```
 
 An anonymous `GET /api/health` returns HTTP 200 with the media type `application/json` and the body `{"ok":true}`. This confirms that the API process responds. It does not check Firebase connectivity. Unknown paths receive Express's default HTTP 404 response.
+
+## Read request logs
+
+After the health check, look in the server terminal for a line like this one.
+
+```json
+{"method":"GET","path":"/api/health","status":200,"durationMs":6.78}
+```
+
+The API writes one JSON line to standard output each time Express finishes a response, including a 404. The `status` is the final HTTP status code. The `durationMs` value measures elapsed milliseconds until the server finishes writing the response. It varies by request and does not confirm client receipt.
+
+Logs omit query strings, headers and bodies. **Keep secrets out of URL paths.** Path segments remain visible even for unknown routes.
 
 ## Configure the API port
 

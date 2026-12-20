@@ -4,7 +4,7 @@ artifact: pr
 branch: request-logging
 base: main
 updated_commit: none
-pr: not created
+pr: https://github.com/Daryaanto/GigTrack/pull/3
 ---
 
 # Log completed API requests as JSON

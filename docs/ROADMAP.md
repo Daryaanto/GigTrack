@@ -2,7 +2,7 @@
 
 - [x] Task 0: `workflow-setup`
 - [x] Task 1.a: `express-foundation` ([PR #1](https://github.com/Daryaanto/GigTrack/pull/1))
-- [ ] Task 1.b: `environment-config`
+- [x] Task 1.b: `environment-config` ([PR #2](https://github.com/Daryaanto/GigTrack/pull/2))
 - [ ] Task 1.c: `request-logging`
 - [ ] Task 2.a: `vue-foundation`
 - [ ] Task 2.b: `vue-routing`

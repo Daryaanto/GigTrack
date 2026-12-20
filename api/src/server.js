@@ -1,3 +1,6 @@
 import app from './app.js'
+import { port } from './config.js'
 
-app.listen(3000, '127.0.0.1')
+if (port !== undefined) {
+  app.listen(port, '127.0.0.1')
+}

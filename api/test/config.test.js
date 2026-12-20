@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -48,6 +48,38 @@ test('parsePort defaults only on absence and accepts ASCII decimal ports from 1 
       assert.equal(parsePort(value), undefined, JSON.stringify(value))
     }
   `])
+})
+
+function assertLoadedPort(cwd, expected, env) {
+  const result = runNode(['--env-file-if-exists=.env', '--input-type=module', '--eval', `
+    import { port } from ${JSON.stringify(configUrl)}
+    console.log(port)
+  `], { cwd, env })
+  assert.equal(result.stdout, `${expected}\n`)
+}
+
+test('a missing environment file uses the default port', t => {
+  assertLoadedPort(createFixture(t), 3000)
+})
+
+test('an empty environment file uses the default port', t => {
+  assertLoadedPort(createFixture(t, ''), 3000)
+})
+
+test('the example contains only the default port and works as .env', t => {
+  const cwd = createFixture(t)
+  const example = new URL('../.env.example', import.meta.url)
+  assert.match(readFileSync(example, 'utf8'), /^PORT=3000\r?\n$/)
+  copyFileSync(example, join(cwd, '.env'))
+  assertLoadedPort(cwd, 3000)
+})
+
+test('the environment file supplies the port', t => {
+  assertLoadedPort(createFixture(t, 'PORT=4101\n'), 4101)
+})
+
+test('process PORT overrides an invalid file value', t => {
+  assertLoadedPort(createFixture(t, 'PORT=invalid-sentinel\n'), 4102, { PORT: '4102' })
 })
 
 for (const entry of ['server.js', 'config.js']) {

@@ -1,23 +1,29 @@
 ---
 task: request-logging
 artifact: test-report
-round: 1
-tested_commit: 4a49dd2
-verdict: fail
+round: 2
+tested_commit: 6daacc8
+verdict: pass
 ---
 
-# Test report: request-logging, round 1
+# Test report: request-logging, round 2
 
 ## Environment
 
 - Node.js v22.11.0 on Windows 10.0.26300. Tests used loopback HTTP and temporary configuration files. No persistent storage, credentials or external services were needed.
-- The review approved `6fbdb2b`. The diff from that commit to HEAD was empty outside `work/` on the clean `request-logging` branch.
+- The review approved `9006c05`. The diff from that commit to HEAD was empty outside `work/` on the clean `request-logging` branch.
 
 ## Automated tests
 
 - From the repository root, `npm.cmd --prefix api ci` added 65 packages and audited 66 with zero vulnerabilities. `npm.cmd --prefix api test` passed 12 tests with 0 failures and 0 skips.
-- From `api/`, `node --test test/request-logging.test.js` passed the single integration test covering T1-T4. A separate `node --test` run passed all 10 configuration and startup checks and both HTTP integration tests. Neither run had failures or skips.
-- The user reran `npm.cmd --prefix api test` and saw 7 passes and 5 failures. With NO_COLOR unset, the coordinator reproduced the result from `api/` using `node --test` with FORCE_COLOR=1 (7 passed, 5 failed). FORCE_COLOR=0 restored 12 passes and 0 failures.
+- From `api/`, I ran `node --test test/request-logging.test.js` and `node --test` under each setting below. Every run had zero failures and zero skips. With both variables set, Node warned that FORCE_COLOR overrides NO_COLOR. The fixture diagnostics still matched exactly.
+
+| FORCE_COLOR | NO_COLOR | Targeted HTTP test | Full suite configuration and startup | Full suite HTTP integration |
+| --- | --- | --- | --- | --- |
+| 1 | unset | 1 passed | 10 passed | 2 passed |
+| 0 | unset | 1 passed | 10 passed | 2 passed |
+| 1 | 1 | 1 passed | 10 passed | 2 passed |
+
 - The API has no build or lint command. The web package is absent.
 
 | Plan test | Exists | Result |
@@ -27,7 +33,7 @@ verdict: fail
 | T3 | yes | pass, all four markers absent from raw stdout |
 | T4 | yes | pass, health JSON and both Express 404 messages |
 | T5 | yes | pass, public health status, media type and body |
-| T6 | yes | fail with FORCE_COLOR=1, five port output comparisons failed |
+| T6 | yes | pass, including all five port output comparisons with forced color |
 
 ## Acceptance criteria
 
@@ -36,11 +42,11 @@ verdict: fail
 | R1 One record per completed response | T1, E4 | pass |
 | R2 Only method, path, status and durationMs | T2, E4 | pass |
 | R3 Exclude query, headers and body | T3, E2, E4 | pass |
-| R4 Preserve health, default 404 and port configuration | T4-T6, E1-E3, E5, F1 | fail with FORCE_COLOR=1 |
+| R4 Preserve health, default 404 and port configuration | T4-T6, E1-E3, E5, F1 | pass |
 
 ## Exploratory checks
 
-Started the API in a background process from `api/` with the package start command's executable and arguments, `node --env-file-if-exists=.env src/server.js`. Set process PORT to 58176 and sent requests to 127.0.0.1.
+Started the API in a background process from `api/` with the package start command's executable and arguments, `node --env-file-if-exists=.env src/server.js`. Set process PORT to 60314 and sent requests to 127.0.0.1.
 
 | ID | Action | Expected | Actual | Result |
 | --- | --- | --- | --- | --- |
@@ -53,9 +59,9 @@ Started the API in a background process from `api/` with the package start comma
 Captured stdout for E1-E3 follows.
 
 ```jsonl
-{"method":"GET","path":"/api/health","status":200,"durationMs":6.3827}
-{"method":"POST","path":"/missing","status":404,"durationMs":2.096900000000005}
-{"method":"GET","path":"/another-missing","status":404,"durationMs":0.9227000000000203}
+{"method":"GET","path":"/api/health","status":200,"durationMs":6.784800000000018}
+{"method":"POST","path":"/missing","status":404,"durationMs":2.9196999999999775}
+{"method":"GET","path":"/another-missing","status":404,"durationMs":1.2922999999999547}
 ```
 
 Stopped the server and awaited process closure. The exploratory checks kept output in memory and left no temporary files or environment changes.
@@ -64,9 +70,9 @@ Stopped the server and awaited process closure. The exploratory checks kept outp
 
 | ID | Description | Steps to reproduce | Severity |
 | --- | --- | --- | --- |
-| F1 | Five configuration tests compare ANSI-colored numeric output against plain decimal text at `api/test/config.test.js:58`. The port values match once formatting is removed. | In `api/`, unset NO_COLOR, set FORCE_COLOR=1 and run `node --test`. Repeat with FORCE_COLOR=0 as a control. | Medium |
+| F1 (resolved) | In round 1 at `4a49dd2`, five configuration tests compared ANSI-colored numeric output against plain decimal text at `api/test/config.test.js:58`. The suite had 7 passes and 5 failures with forced color and all 12 passed with color disabled. | In `api/`, unset NO_COLOR, set FORCE_COLOR=1 and run `node --test`. Repeat with FORCE_COLOR=0 as a control. | Medium |
 
-Suggested fix for development: have the child fixture in `assertLoadedPort` print `String(port)` instead of passing a number to `console.log`. Keep the exact stdout assertion and rerun both color settings.
+Commit `419e461` excludes FORCE_COLOR from configuration child processes. All original cases and exact assertions remain in place. The round 2 runs above confirm the fix. No failures remain.
 
 ## Known issues to record
 
@@ -76,6 +82,6 @@ Suggested fix for development: have the child fixture in `assertLoadedPort` prin
 
 ## Decision
 
-Fail. R1-R3 passed. R4 requires the existing configuration suite to pass, and five checks failed with color enabled.
+Pass. All six planned checks and all four acceptance criteria passed.
 
-Next: task-development
+Next: task-gitops

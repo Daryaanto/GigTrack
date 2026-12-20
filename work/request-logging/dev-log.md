@@ -2,7 +2,7 @@
 task: request-logging
 artifact: dev-log
 plan_version: 1
-round: 1
+round: 2
 status: done
 ---
 
@@ -35,6 +35,15 @@ status: done
 - Review focus: Check isolation of stdout, child process failure reporting, timeouts and listener cleanup.
 - Deviation from the plan: None.
 
+## Increment 4: Round 2, fix F1
+
+- Commit: `419e461` Isolate configuration tests from terminal color settings
+- Changes: `api/test/config.test.js` excludes FORCE_COLOR from the environment inherited by configuration test child processes.
+- Decisions: Isolate the child processes so ANSI formatting cannot affect captured port values and conflicting color settings cannot add warnings to captured diagnostics.
+- Tests: T6 reproduced five failures with FORCE_COLOR=1 before the fix. All ten configuration checks and both HTTP integration tests passed under each tested setting after the fix.
+- Review focus: Verify that strict stdout and stderr assertions, PORT overrides and production behavior remain unchanged.
+- Deviation from the plan: F1 required a one-line change to the existing T6 test helper outside the original file list. No test cases or assertions were removed.
+
 ## Commands
 
 | Command | Result |
@@ -43,6 +52,8 @@ status: done
 | Step 2, `npm --prefix api test` | 11 passed, 0 failed |
 | Step 3, `node --test api/test/request-logging.test.js` | 1 integration test passed, 0 failed |
 | Step 3, `npm --prefix api test` | 10 configuration checks and 2 HTTP integration tests passed, 0 failed |
+| Round 2, `npm.cmd --prefix api test` with NO_COLOR unset and FORCE_COLOR set to 1 then 0 | 12 passed, 0 failed in each run |
+| Round 2, `node --test` in api with FORCE_COLOR=1, FORCE_COLOR=0, then FORCE_COLOR=1 and NO_COLOR=1 | 12 passed, 0 failed in each run. Conflicting settings produced a warning only in the parent runner. |
 | Build | No API build step |
 | Lint | No lint command configured |
 

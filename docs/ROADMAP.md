@@ -5,8 +5,8 @@
 - [x] Task 1.b: `environment-config` ([PR #2](https://github.com/Daryaanto/GigTrack/pull/2))
 - [x] Task 1.c: `request-logging` ([PR #3](https://github.com/Daryaanto/GigTrack/pull/3))
 - [x] Task 2.a: `vue-foundation` ([PR #4](https://github.com/Daryaanto/GigTrack/pull/4))
-- [ ] Task 2.b: `vue-routing`
-- [ ] Task 2.c: `pinia-setup`
+- [x] Task 2.b: `vue-routing` ([PR #5](https://github.com/Daryaanto/GigTrack/pull/5))
+- [x] Task 2.c: `pinia-setup` ([PR #5](https://github.com/Daryaanto/GigTrack/pull/5))
 - [ ] Task 3.a: `firestore-connection`
 - [ ] Task 3.b: `firestore-rules`
 - [ ] Task 4.a: `read-api`

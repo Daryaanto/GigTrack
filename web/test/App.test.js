@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { expect, onTestFinished, test } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { createMemoryHistory } from 'vue-router'
+import { createPinia } from 'pinia'
+import { useThemeStore } from '../src/stores/theme.js'
 import App from '../src/App.vue'
 import { createAppRouter } from '../src/router.js'
 
@@ -10,10 +12,15 @@ async function mountApp(initialPath) {
   const app = createApp(App)
   const router = createAppRouter(createMemoryHistory())
   await router.push(initialPath)
+  const pinia = createPinia()
+  app.use(pinia)
   app.use(router)
   await router.isReady()
   app.mount(host)
-  onTestFinished(() => app.unmount())
+  function unmount() {
+    if (host.firstChild) app.unmount()
+  }
+  onTestFinished(unmount)
 
   const links = [...host.querySelectorAll('nav a')]
   expect(links.map(link => [link.textContent, link.getAttribute('href')])).toEqual([
@@ -41,7 +48,16 @@ async function mountApp(initialPath) {
     expect(current.map(link => link.textContent)).toEqual(currentLink ? [currentLink] : [])
   }
 
-  return { host, clickLink, expectPage }
+  const store = useThemeStore(pinia)
+  const button = host.querySelector('button')
+
+  function expectTheme(theme, label) {
+    expect(store.theme).toBe(theme)
+    expect(host.firstElementChild.dataset.theme).toBe(theme)
+    expect(button.textContent.trim()).toBe(label)
+  }
+
+  return { host, clickLink, expectPage, store, button, expectTheme, unmount }
 }
 
 test('shows the GigTrack heading and description', async () => {
@@ -66,4 +82,40 @@ test.each([
   expectPage(path, heading, currentLink)
   await clickLink('Home')
   expectPage('/', 'GigTrack', 'Home')
+})
+
+test('the theme action updates the shell and survives navigation', async () => {
+  const { clickLink, expectPage, store, button, expectTheme } = await mountApp('/')
+  const toggle = vi.spyOn(store, 'toggleTheme')
+  expectTheme('light', 'Switch to dark')
+  button.click()
+  await nextTick()
+  expect(toggle).toHaveBeenCalledTimes(1)
+  expectTheme('dark', 'Switch to light')
+
+  await clickLink('About')
+  expectPage('/about', 'About GigTrack', 'About')
+  expectTheme('dark', 'Switch to light')
+  await clickLink('Home')
+  expectPage('/', 'GigTrack', 'Home')
+  expectTheme('dark', 'Switch to light')
+  await clickLink('About')
+  expectPage('/about', 'About GigTrack', 'About')
+  expectTheme('dark', 'Switch to light')
+
+  button.click()
+  await nextTick()
+  expect(toggle).toHaveBeenCalledTimes(2)
+  expectTheme('light', 'Switch to dark')
+})
+
+test('a fresh app starts light after an app unmounts in dark mode', async () => {
+  const first = await mountApp('/')
+  first.button.click()
+  await nextTick()
+  first.expectTheme('dark', 'Switch to light')
+  first.unmount()
+
+  const second = await mountApp('/')
+  second.expectTheme('light', 'Switch to dark')
 })

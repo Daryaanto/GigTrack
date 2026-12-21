@@ -1,6 +1,25 @@
 # GigTrack
 
-GigTrack is a web application in development for tracking concerts, festivals, favorite artists and purchased tickets. The current API provides a public health check.
+GigTrack is a web application in development for tracking concerts, festivals, favorite artists and purchased tickets. The standalone home page introduces GigTrack. The API provides a public health check.
+
+## Run the web client locally
+
+Use npm and Node.js 22.12.0 or later in the 22.x series. From the repository root, install the web dependencies, run the Vitest component test and start Vite.
+
+```sh
+npm --prefix web ci
+npm --prefix web test
+npm --prefix web run dev -- --host 127.0.0.1
+```
+
+Open the URL Vite prints and refresh `/`. The page title and single main heading should both read “GigTrack”, followed on the page by “Track concerts, festivals, artists and tickets.” The page needs no API server, credentials or environment file.
+
+Stop Vite with Ctrl+C. To build the production files in `web/dist/` and preview them locally, run the following commands and open the printed preview URL.
+
+```sh
+npm --prefix web run build
+npm --prefix web run preview -- --host 127.0.0.1
+```
 
 ## Run the API locally
 
@@ -53,7 +72,7 @@ Use only ASCII digits representing a value from 1 through 65535. An empty or inv
 
 ## Technology Stack
 
-The API uses Node.js and Express 5. The planned frontend uses Vue 3, Vite, Vue Router and Pinia. Firebase Authentication and Cloud Firestore are planned for identity and storage.
+The API uses Node.js and Express 5. The web client uses Vue 3 and Vite. Vue Router and Pinia are planned for navigation and shared state. Firebase Authentication and Cloud Firestore are planned for identity and storage.
 
 ## Development Workflow
 

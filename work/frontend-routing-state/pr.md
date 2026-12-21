@@ -4,7 +4,7 @@ artifact: pr
 branch: frontend-routing-state
 base: main
 updated_commit: none
-pr: not created
+pr: https://github.com/Daryaanto/GigTrack/pull/5
 ---
 
 # Add Vue Router navigation and a shared Pinia theme preference

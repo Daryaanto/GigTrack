@@ -1,6 +1,20 @@
 <template>
+  <nav>
+    <RouterLink to="/">Home</RouterLink>
+    <RouterLink to="/about">About</RouterLink>
+  </nav>
   <main>
-    <h1>GigTrack</h1>
-    <p>Track concerts, festivals, artists and tickets.</p>
+    <RouterView />
   </main>
 </template>
+
+<style scoped>
+nav {
+  display: flex;
+  gap: 1rem;
+}
+
+nav a[aria-current="page"] {
+  font-weight: bold;
+}
+</style>

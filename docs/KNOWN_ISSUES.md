@@ -1,5 +1,9 @@
 # Known issues
-Firebase integration and full browser flow have not been verified in the supplied environment.
+Browser checks cover the standalone home page in development and production preview. Firebase integration and the full browser flow remain unverified.
+
+## Open
+
+- `KI-vue-foundation-1` (low) — npm warns that `whatwg-encoding@3.1.1`, a transitive development dependency of the web client, is deprecated. Installation and tests succeeded.
 
 ## Resolved
 

@@ -9,12 +9,14 @@
 - `express-foundation` — Public `GET /api/health` returns a constant JSON response to check process liveness independently of storage and authentication. Express handles unmatched routes with its default 404.
 - `request-logging` — `api/src/app.js` registers `logRequest` before routing so the same middleware observes both matched routes and default 404s.
 - `request-logging` — `api/src/request-logging.js` captures the method and query-free path at entry. A one-time `finish` listener adds the final status and monotonic elapsed milliseconds, limiting each stdout record to four fields without storing request data.
+- `vue-foundation` — The private ES module package in `web/` has its own lockfile and only Vue 3 as a direct runtime dependency so developers can install and run it independently of Express.
+- `vue-foundation` — `web/src/main.js` mounts `App.vue` on `#app` in `web/index.html` so the home page renders without API requests.
+- `vue-foundation` — Vite and Vitest share the Vue plugin in `web/vite.config.js` so the jsdom component test compiles the same single-file component as the production build.
 
 ## Planned decisions
 
-- Keep the planned web client alongside the API in the monorepo to coordinate changes.
 - Centralize validation and authorization in the Express API to prevent direct browser writes.
-- Planned Vue 3, Router and Pinia: course requirements; local component state alone would duplicate shared data.
+- Use Vue Router for navigation and Pinia to avoid duplicating shared data across components.
 - Planned Firestore Admin SDK: managed document store rather than SQL; artistIds and eventId preserve relations.
 - Planned Firebase Authentication: managed identity rather than custom password storage.
 - Planned owner-scoped documents and blocked browser access: simpler security than direct Firestore access.

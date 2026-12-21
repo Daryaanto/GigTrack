@@ -1,5 +1,5 @@
 # Known issues
-Browser checks cover the standalone home page in development and production preview. Firebase integration and the full browser flow remain unverified.
+Browser checks in Vite development and production preview cover direct links, navigation, missing-page recovery and theme changes. Firebase integration and the full browser flow remain unverified.
 
 ## Open
 

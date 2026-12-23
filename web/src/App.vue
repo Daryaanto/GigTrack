@@ -9,6 +9,9 @@ const store = useThemeStore()
     <nav>
       <RouterLink to="/">Home</RouterLink>
       <RouterLink to="/about">About</RouterLink>
+      <RouterLink to="/artists">Artists</RouterLink>
+      <RouterLink to="/events">Events</RouterLink>
+      <RouterLink to="/tickets">Tickets</RouterLink>
     </nav>
     <button type="button" @click="store.toggleTheme()">
       Switch to {{ store.theme === 'light' ? 'dark' : 'light' }}
@@ -39,6 +42,7 @@ const store = useThemeStore()
 
 nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
   margin-bottom: 1rem;
 }

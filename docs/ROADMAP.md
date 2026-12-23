@@ -7,8 +7,8 @@
 - [x] Task 2.a: `vue-foundation` ([PR #4](https://github.com/Daryaanto/GigTrack/pull/4))
 - [x] Task 2.b: `vue-routing` ([PR #5](https://github.com/Daryaanto/GigTrack/pull/5))
 - [x] Task 2.c: `pinia-setup` ([PR #5](https://github.com/Daryaanto/GigTrack/pull/5))
-- [ ] Task 3.a: `firestore-connection`
-- [ ] Task 3.b: `firestore-rules`
+- [x] Task 3.a: `firestore-connection` ([PR #6](https://github.com/Daryaanto/GigTrack/pull/6))
+- [x] Task 3.b: `firestore-rules` ([PR #6](https://github.com/Daryaanto/GigTrack/pull/6))
 - [ ] Task 4.a: `read-api`
 - [ ] Task 4.b: `read-views`
 - [ ] Task 5: `seed-data`

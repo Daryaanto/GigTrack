@@ -66,6 +66,24 @@ To save a local setting, copy `api/.env.example` to `api/.env` if you do not alr
 
 Use only ASCII digits representing a value from 1 through 65535. An empty or invalid value stops startup before the server or watcher starts. If you see `PORT must be an integer from 1 to 65535`, check the shell setting first, then the local file.
 
+## Verify Firestore locally
+
+The Firestore checks run separately from `npm --prefix api test`. They use a disposable emulator and need no login or cloud credentials. Keep real credentials outside the repository.
+
+1. Install the API dependencies with `npm --prefix api ci`, including development and optional dependencies. Use Node.js 22.12+ in the 22.x series, Java 21+ and Firebase CLI 14.14.0. Leave port 8080 free.
+2. Copy `api/.env.firestore.example` to `api/.env.firestore` only if the local file is absent. This ignored file is separate from the API port settings. Clear conflicting shell variables because they take precedence. Both checks accept only `GCLOUD_PROJECT=demo-gigtrack` and `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080`.
+3. From the repository root, run the following command. The CLI loads `firestore.rules` through `firebase.json` and stops the emulator after the checks. Treat any warning about missing rules as a failure.
+
+```sh
+firebase emulators:exec --config firebase.json --only firestore --project demo-gigtrack "npm --prefix api run check:firestore && npm --prefix api run test:rules"
+```
+
+Expect `Local Firestore read succeeded` after the Admin SDK reads one missing document without writing. The rules suite creates temporary fixtures and checks that anonymous and simulated signed-in clients receive `permission-denied` for get, list, create, update and delete at both top-level and nested paths. All 20 denials must pass.
+
+With the emulator stopped, running the two npm commands separately should produce nonzero exits. The Admin check has a 10-second timeout and the rules suite has a 60-second timeout, plus process startup time. Neither falls back to cloud storage.
+
+The Admin SDK bypasses Firestore Security Rules. Future API operations must verify identity and ownership. Cloud access would require Application Default Credentials and IAM permissions, which the emulator cannot verify.
+
 ## Planned Features
 
 - User registration and authentication
@@ -77,7 +95,7 @@ Use only ASCII digits representing a value from 1 through 65535. An empty or inv
 
 ## Technology Stack
 
-The API uses Node.js and Express 5. The web client uses Vue 3, Vite, Vue Router for navigation and Pinia for shared theme state. Firebase Authentication and Cloud Firestore are planned for identity and storage.
+The API uses Node.js and Express 5. Its local Firestore check uses the Firebase Admin SDK. The web client uses Vue 3, Vite, Vue Router for navigation and Pinia for shared theme state. Firebase Authentication and persistent storage for application data are planned.
 
 ## Development Workflow
 

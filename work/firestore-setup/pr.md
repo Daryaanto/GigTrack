@@ -4,7 +4,7 @@ artifact: pr
 branch: firestore-setup
 base: main
 updated_commit: none
-pr: not created
+pr: https://github.com/Daryaanto/GigTrack/pull/6
 ---
 
 # Verify local Firestore access and deny direct client requests

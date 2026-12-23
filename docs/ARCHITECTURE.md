@@ -2,7 +2,7 @@
 
 ## Implemented
 
-- `express-foundation` — The private ES module package in `api/` uses Express 5 as its sole direct runtime dependency. The lockfile makes clean installs reproducible.
+- `express-foundation` — The private ES module package in `api/` uses Express 5 for HTTP routing. The lockfile makes clean installs reproducible.
 - `express-foundation` — `api/src/app.js` exports the app without binding a socket so the HTTP integration test can use an ephemeral port. Only `api/src/server.js` binds the local server to loopback.
 - `environment-config` — The npm startup scripts use Node's `--env-file-if-exists` to load optional `api/.env` settings while preserving process overrides without adding a dependency.
 - `environment-config` — `api/src/config.js` defaults a missing PORT to 3000 and validates supplied values before binding. The predev script runs the same check so an invalid port cannot leave a watcher running.
@@ -16,10 +16,15 @@
 - `frontend-routing-state` — `App.vue` keeps navigation and the theme button outside `RouterView` so they remain available on Home, About and the missing-page view. The catch-all route preserves the requested URL.
 - `frontend-routing-state` — `web/src/main.js` creates a Pinia instance per app. The store in `web/src/stores/theme.js` keeps the theme in memory so it survives navigation and resets to light on reload.
 
+- `firestore-setup` — `api/src/firestore.js` opens a named Firebase Admin app on demand only for `demo-gigtrack` at `127.0.0.1:8080` to prevent cloud access and keep startup independent of storage.
+- `firestore-setup` — `api/scripts/check-firestore.js` reads one random missing document and closes the app under a 10-second timeout to verify connectivity without changing data.
+- `firestore-setup` — Root `firebase.json` loads `firestore.rules` in the emulator to deny direct client reads and writes recursively. Admin bypasses these rules, so Express must enforce authorization.
+- `firestore-setup` — `api/integration/firestore-rules.js` uses temporary fixtures and simulated clients to verify exact denials at two depths without introducing an application schema or browser SDK dependency.
+
 ## Planned decisions
 
 - Centralize validation and authorization in the Express API to prevent direct browser writes.
-- Planned Firestore Admin SDK: managed document store rather than SQL; artistIds and eventId preserve relations.
+- Preserve Firestore document relationships through `artistIds` and `eventId`.
 - Planned Firebase Authentication: managed identity rather than custom password storage.
-- Planned owner-scoped documents and blocked browser access: simpler security than direct Firestore access.
+- Scope documents to owners and verify identity and ownership in Express. Cloud Admin access will require Application Default Credentials and IAM permissions.
 - Planned deletion restrictions for referenced documents rather than cascading deletion; verify implementation during CRUD task.

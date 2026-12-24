@@ -28,6 +28,10 @@
 - `read-functionality` — Vite proxies the API path segment to loopback in development and preview using `PORT` or 3000 so relative requests work without intercepting routes such as `/apiary`.
 - `read-functionality` — `api/integration/read-fixtures.js` checks for empty collections and verifies targeted cleanup so real HTTP and mounted Vue tests leave no sample data behind.
 
+- `vue-scaffold-compliance` — After Task 4, GigTrack migrated from the manual Task 2.a setup to an [official create-vue scaffold](../work/done/vue-scaffold-compliance/scaffold.md) to meet the generator requirement while preserving the existing views, router factory and per-app Pinia.
+- `vue-scaffold-compliance` — Vite and `web/jsconfig.json` map `@` to `web/src` so the build and editor resolve the same `@/App.vue` import at startup.
+- `vue-scaffold-compliance` — `web/vitest.config.js` merges Vite settings and sets the web root and jsdom environment so tests share the Vue plugin and alias while retaining default test discovery.
+
 ## Planned decisions
 
 - Centralize validation and authorization in the Express API to prevent direct browser writes.

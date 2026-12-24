@@ -3,7 +3,7 @@
 ## Why this correction is separate
 
 The assignment requires "Frontend-ul: Vue 3, într-un proiect creat cu create-vue, cu Vue Router și Pinia."
-[Task 2.a](../done/vue-foundation/scope.md) treated initialization as an implementation choice and rejected create-vue because sample assets and components would require cleanup.
+[Task 2.a](../vue-foundation/scope.md) treated initialization as an implementation choice and rejected create-vue because sample assets and components would require cleanup.
 That decision omitted a required acceptance criterion. Adding Router and Pinia later did not establish generator provenance.
 
 A manual Vite setup or create-vite would retain the same gap. Generating directly in the working tree risks overwriting the application.

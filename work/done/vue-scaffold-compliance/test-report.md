@@ -21,7 +21,7 @@ verdict: pass
 - `npm --prefix api test` passed 18 tests with zero failures or skips.
 - `npm --prefix web test` discovered three files. App and ReadView passed 21 tests with zero failures. The one opt-in ReadIntegration test skipped here and passed separately.
 - `npm --prefix web run build` transformed 35 modules and emitted HTML, CSS and JavaScript.
-- The [README emulator sequence](../../README.md#verify-firestore-locally) passed the Admin probe, 21 rules tests including all 20 denial cases, one HTTP integration test and one live Vue test. Zero failures or skips in this sequence.
+- The [README emulator sequence](../../../README.md#verify-firestore-locally) passed the Admin probe, 21 rules tests including all 20 denial cases, one HTTP integration test and one live Vue test. Zero failures or skips in this sequence.
 - No planned checks were blocked. Lint was unexecuted because no command is configured.
 
 | Plan test | Exists | Result |

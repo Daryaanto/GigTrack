@@ -11,7 +11,7 @@ roadmap_item: new
 
 ## Goal
 
-Meet “Frontend-ul: Vue 3, într-un proiect creat cu create-vue, cu Vue Router și Pinia.” Task 2.a treated the generator as optional and rejected it to avoid example cleanup ([original scope](../done/vue-foundation/scope.md)). Correct the current application after Task 4 without changing its history or claiming original compliance.
+Meet “Frontend-ul: Vue 3, într-un proiect creat cu create-vue, cu Vue Router și Pinia.” Task 2.a treated the generator as optional and rejected it to avoid example cleanup ([original scope](../vue-foundation/scope.md)). Correct the current application after Task 4 without changing its history or claiming original compliance.
 
 ## Requirements
 

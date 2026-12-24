@@ -5,6 +5,7 @@ import NotFoundView from './views/NotFoundView.vue'
 import ReadView from './views/ReadView.vue'
 import AuthView from './views/AuthView.vue'
 import AccessDeniedView from './views/AccessDeniedView.vue'
+import AdminVerificationView from './views/AdminVerificationView.vue'
 import { useAuthStore } from './stores/auth.js'
 
 const readRoutes = ['artists', 'events', 'tickets'].flatMap(resource => [
@@ -52,6 +53,8 @@ export function createAppRouter(pinia, history = createWebHistory()) {
       { path: '/register', name: 'register', component: AuthView, props: { register: true },
         meta: { guestOnly: true } },
       { path: '/access-denied', name: 'access-denied', component: AccessDeniedView },
+      { path: '/admin', name: 'admin', component: AdminVerificationView,
+        meta: { requiresAuth: true, requiresAdmin: true } },
       ...readRoutes,
       { path: '/:pathMatch(.*)*', component: NotFoundView },
     ],

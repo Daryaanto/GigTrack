@@ -35,6 +35,7 @@ async function logout() {
         <RouterLink to="/artists">Artists</RouterLink>
         <RouterLink to="/events">Events</RouterLink>
         <RouterLink to="/tickets">Tickets</RouterLink>
+        <RouterLink v-if="auth.admin && !auth.rolePending" to="/admin">Admin</RouterLink>
       </template>
       <template v-else-if="auth.ready">
         <RouterLink to="/login">Login</RouterLink>

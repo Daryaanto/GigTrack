@@ -145,9 +145,6 @@ function navigation() {
   const pinia = createPinia()
   const auth = useAuthStore(pinia)
   const router = createAppRouter(pinia, createMemoryHistory())
-  // Exercise the admin policy before the demonstration page lands in 7b.
-  router.addRoute({ name: 'admin-test', path: '/admin-test',
-    meta: { requiresAuth: true, requiresAdmin: true }, component: { render: () => 'Protected admin' } })
   const host = document.createElement('div')
   let app
   onTestFinished(() => {
@@ -209,22 +206,52 @@ test('admin guard waits for restored claims and mounted access ends on role loss
   const claims = Promise.withResolvers()
   sdk.getIdTokenResult.mockReturnValueOnce(claims.promise)
   const { router, host, mount } = navigation()
-  const entry = router.push('/admin-test')
+  sdk.getIdToken.mockResolvedValue('admin-token')
+  const request = vi.fn(async () => Response.json({ admin: true }))
+  vi.stubGlobal('fetch', request)
+  const entry = router.push('/admin')
   await vi.waitFor(() => expect(sdk.getIdTokenResult).toHaveBeenCalledOnce())
   expect(router.currentRoute.value.path).toBe('/')
   claims.resolve({ claims: { admin: true } })
   await entry
   mount()
-  expect(host.textContent).toContain('Protected admin')
+  expect(host.querySelector('nav a[href="/admin"]')).toBeTruthy()
+  await vi.waitFor(() => expect(host.textContent).toContain('The server confirmed'))
+  expect(request).toHaveBeenCalledWith('/api/auth/admin', expect.objectContaining({
+    headers: { Authorization: 'Bearer admin-token' }, redirect: 'error'
+  }))
   const refresh = Promise.withResolvers()
   sdk.getIdTokenResult.mockReturnValueOnce(refresh.promise)
   const update = sdk.onIdTokenChanged.mock.calls[0][1](client.currentUser)
   await nextTick()
-  expect(host.textContent).not.toContain('Protected admin')
+  expect(host.textContent).not.toContain('The server confirmed')
+  expect(host.querySelector('nav a[href="/admin"]')).toBeNull()
   refresh.resolve({ claims: {} })
   await update
   await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/access-denied'))
   expect(host.querySelector('main a').getAttribute('href')).toBe('/')
-  await router.push('/admin-test')
+  await router.push('/admin')
   expect(router.currentRoute.value.path).toBe('/access-denied')
+  expect(request).toHaveBeenCalledOnce()
+})
+
+test.each([[401, 'Sign out'], [403, 'denied'], [503, 'Could not verify'], [200, 'Could not verify']])(
+  'admin verification fails safely for status %i without a true confirmation', async (status, message) => {
+    sdk.browserAuth.mockReturnValue({ currentUser: { uid: 'user' } })
+    sdk.getIdTokenResult.mockResolvedValue({ claims: { admin: true } })
+    sdk.getIdToken.mockResolvedValue('admin-token')
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ admin: 'true', debug: 'private' }, { status })))
+    const { router, mount, host } = navigation()
+    await router.push('/admin')
+    mount()
+    await vi.waitFor(() => expect(host.querySelector('main [role=alert]')?.textContent).toContain(message))
+    expect(host.textContent).not.toMatch(/private|server confirmed/)
+  })
+
+test('a guest requesting admin is sent to login without a verification request', async () => {
+  const { router } = navigation()
+  await router.push('/admin')
+  expect(router.currentRoute.value.name).toBe('login')
+  expect(router.currentRoute.value.query.redirect).toBe('/admin')
+  expect(sdk.getIdToken).not.toHaveBeenCalled()
 })

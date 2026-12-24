@@ -1,4 +1,6 @@
 import { shallowRef, watch } from 'vue'
+import { apiGet } from './api.js'
+import { useAuthStore } from './stores/auth.js'
 
 function validId(id) {
   return typeof id === 'string' && id.length > 0 && id !== '.' && id !== '..' &&
@@ -15,15 +17,13 @@ function validRecord(resource, row) {
     Array.isArray(row.artistIds) && row.artistIds.every(validId)
 }
 
-async function fetchState(resource, id, signal) {
+async function fetchState(auth, resource, id, signal) {
   const detail = id !== undefined
   if (detail && !validId(id)) return { kind: 'error' }
-  const path = '/api/' + resource + (detail ? '/' + encodeURIComponent(id) : '')
-  const response = await fetch(path, { signal })
-  if (detail && response.status === 404) return { kind: 'missing' }
-  if (!response.ok) return { kind: 'error' }
-
-  const data = await response.json()
+  const result = await apiGet(auth, resource, { id, signal })
+  if (result.kind === 'missing' || result.kind === 'session') return result
+  if (result.kind !== 'success') return { kind: 'error' }
+  const { data } = result
   if (detail) {
     if (!validRecord(resource, data) || data.id !== id) return { kind: 'error' }
     return { kind: 'detail', record: data }
@@ -35,17 +35,15 @@ async function fetchState(resource, id, signal) {
 }
 
 export function useRead(props) {
+  const auth = useAuthStore()
   const state = shallowRef()
-  watch([() => props.resource, () => props.id], async ([resource, id], _, onCleanup) => {
+  watch([() => props.resource, () => props.id, () => auth.generation], async ([resource, id, generation], _, onCleanup) => {
     const controller = new AbortController()
     onCleanup(() => controller.abort())
     state.value = { kind: 'loading' }
-    try {
-      const result = await fetchState(resource, id, controller.signal)
-      if (!controller.signal.aborted) state.value = result
-    } catch {
-      if (!controller.signal.aborted) state.value = { kind: 'error' }
-    }
+    const result = await fetchState(auth, resource, id, controller.signal)
+      .catch(() => ({ kind: 'error' }))
+    if (!controller.signal.aborted && generation === auth.generation) state.value = result
   }, { immediate: true })
   return state
 }

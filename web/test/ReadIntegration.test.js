@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { expect, test, vi } from 'vitest'
+import { spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
 import { createApp } from 'vue'
-import { createPinia } from 'pinia'
+import { createPinia, disposePinia } from 'pinia'
+import { useAuthStore } from '../src/stores/auth.js'
 import { createMemoryHistory } from 'vue-router'
 import App from '../src/App.vue'
 import { createAppRouter } from '../src/router.js'
@@ -14,9 +17,35 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
     const { artists, events, tickets } = JSON.parse(process.env.GIGTRACK_READ_RECORDS)
     const nativeFetch = globalThis.fetch
     const host = document.createElement('div')
-    const router = createAppRouter(createMemoryHistory())
+    expect(import.meta.env.VITE_FIREBASE_MODE).toBe('emulator')
+    expect(import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_URL).toBe('http://127.0.0.1:9099')
+    let pinia = createPinia()
+    let auth = useAuthStore(pinia)
+    let router = createAppRouter(pinia, createMemoryHistory())
+    await router.push('/tickets')
+    expect(router.currentRoute.value.name).toBe('login')
+    const email = crypto.randomUUID() + '@example.test'
+    const password = crypto.randomUUID()
+    expect(await auth.register(email, password)).toBe(true)
+    expect(await auth.logout()).toBe(true)
+    expect(await auth.login(email, password)).toBe(true)
+    expect(auth.user.email).toBe(email)
+    expect(auth.admin).toBe(false)
+    await router.push('/admin')
+    expect(router.currentRoute.value.name).toBe('access-denied')
+    const first = createApp(App).use(pinia).use(router)
+    first.mount(host)
+    expect(host.querySelector('nav a[href="/admin"]')).toBeNull()
+    first.unmount()
+    disposePinia(pinia)
+    pinia = createPinia()
+    auth = useAuthStore(pinia)
+    router = createAppRouter(pinia, createMemoryHistory())
+    await router.push('/tickets')
+    expect(router.currentRoute.value.name).toBe('tickets')
+    expect(auth.user.email).toBe(email)
     await router.push('/')
-    const app = createApp(App).use(createPinia()).use(router)
+    const app = createApp(App).use(pinia).use(router)
     await router.isReady()
 
     const allText = selector => [...host.querySelectorAll(selector)].map(node => node.textContent)
@@ -43,8 +72,15 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
       expect(allText('main a')).toEqual(row.artistIds)
     }
 
+    let expectedToken = await auth.token()
+    expect(Boolean(expectedToken)).toBe(true)
+    let authenticatedReads = 0
     vi.stubGlobal('fetch', (path, options) => {
+      if (String(path).startsWith('http://127.0.0.1:9099/')) return nativeFetch(path, options)
       expect(path).toMatch(/^\/api\//)
+      expect(options.headers.Authorization === 'Bearer ' + expectedToken).toBe(true)
+      expect(options.redirect).toBe('error')
+      authenticatedReads++
       return nativeFetch(new URL(path, origin).href, options)
     })
     try {
@@ -65,9 +101,34 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
       checkEvent(events[0])
       await detail('artists', artists[0], artists[0].id)
       expect(allText('dd')).toEqual([artists[0].id, artists[0].name])
+      expect(authenticatedReads).toBeGreaterThanOrEqual(8)
+      async function changeRole(operation) {
+        expect(process.env.FIREBASE_MODE).toBe('emulator')
+        const child = spawnSync(process.execPath, [
+          resolve('../api/scripts/admin-role.js'), operation, '--uid', auth.user.uid,
+          '--project', 'demo-gigtrack'
+        ], { timeout: 15000, windowsHide: true })
+        expect(child.status).toBe(0)
+        expectedToken = await auth.token(true)
+        expect(Boolean(expectedToken)).toBe(true)
+        await auth.initialize()
+        expect(auth.admin).toBe(operation === 'grant')
+      }
+      await changeRole('grant')
+      await click('nav a', 'Admin', '/admin', 'main [role=status]')
+      await vi.waitFor(() => expect(host.textContent).toContain('The server confirmed'))
+      await changeRole('revoke')
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('access-denied'))
+      expect(host.querySelector('nav a[href="/admin"]')).toBeNull()
+      expect(await auth.logout()).toBe(true)
+      await router.push('/tickets')
+      expect(router.currentRoute.value.name).toBe('login')
+      expect(host.querySelector('.account')).toBeNull()
     } finally {
       app.unmount()
       vi.unstubAllGlobals()
+      if (auth.signedIn) await auth.logout()
+      disposePinia(pinia)
     }
   },
   60_000

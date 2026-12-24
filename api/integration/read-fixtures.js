@@ -4,7 +4,10 @@ import { once } from 'node:events'
 import { promisify } from 'node:util'
 import app from '../src/app.js'
 import { requireEmulator } from '../src/firestore.js'
+import { firebaseSettings } from '../src/firebase-admin.js'
 import { closeConnection, getConnection } from '../src/read-records.js'
+import { readerHeaders } from './auth-fixtures.js'
+import { getApps } from 'firebase-admin/app'
 
 const collections = ['artists', 'events', 'tickets']
 
@@ -28,6 +31,9 @@ async function cleanup(created) {
 
 export async function withReadFixtures(run) {
   requireEmulator(process.env)
+  assert.equal(firebaseSettings(process.env).mode, 'emulator')
+  const headers = await readerHeaders()
+  assert.equal(getApps().length, 0)
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const origin = 'http://127.0.0.1:' + server.address().port
@@ -35,7 +41,7 @@ export async function withReadFixtures(run) {
   try {
     // All three requests start before fixture setup can initialize Admin.
     const lists = await Promise.all(collections.map(name =>
-      fetch(origin + '/api/' + name, { signal: AbortSignal.timeout(12_000) })))
+      fetch(origin + '/api/' + name, { headers, redirect: 'error', signal: AbortSignal.timeout(12_000) })))
     for (const response of lists) {
       assert.equal(response.status, 200)
       assert.deepEqual(await response.json(), [], 'Expected an empty emulator')
@@ -64,7 +70,7 @@ export async function withReadFixtures(run) {
     })
     const ticket = await create('tickets', { eventId: event.id, price: 12.5 })
     const free = await create('tickets', { eventId: event.id, price: 0 })
-    await run({ origin, create, artists: [artist, second], events: [event, concert],
+    await run({ origin, headers, create, artists: [artist, second], events: [event, concert],
       tickets: [ticket, free] })
   } finally {
     try {

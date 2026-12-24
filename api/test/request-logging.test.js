@@ -24,6 +24,11 @@ test('completed HTTP responses produce one JSON line each with only allowed fiel
       const health = await request('/api/health')
       assert.equal(health.status, 200)
       assert.deepEqual(await health.json(), { ok: true })
+      const denied = await request('/api/artists?trace=queryMarker', {
+        headers: { Authorization: 'Basic authMarker' }
+      })
+      assert.equal(denied.status, 401)
+      assert.deepEqual(await denied.json(), { error: 'Unauthorized' })
 
       async function checkMissing(response, message) {
         assert.equal(response.status, 404)
@@ -50,7 +55,7 @@ test('completed HTTP responses produce one JSON line each with only allowed fiel
 
   const lines = result.stdout.split('\n')
   assert.equal(lines.pop(), '')
-  assert.equal(lines.length, 3)
+  assert.equal(lines.length, 4)
   const records = lines.map(line => {
     const { durationMs, ...fields } = JSON.parse(line)
     assert.ok(Number.isFinite(durationMs) && durationMs >= 0)
@@ -58,6 +63,7 @@ test('completed HTTP responses produce one JSON line each with only allowed fiel
   })
   assert.deepEqual(records, [
     { method: 'GET', path: '/api/health', status: 200 },
+    { method: 'GET', path: '/api/artists', status: 401 },
     { method: 'POST', path: '/missing', status: 404 },
     { method: 'GET', path: '/another-missing', status: 404 }
   ])

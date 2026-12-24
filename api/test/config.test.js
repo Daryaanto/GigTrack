@@ -5,6 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { parseEnv } from 'node:util'
+
+const emulator = {
+  FIREBASE_MODE: 'emulator', FIREBASE_PROJECT_ID: 'demo-gigtrack',
+  GCLOUD_PROJECT: 'demo-gigtrack', FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080',
+  FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099'
+}
 
 const configUrl = new URL('../src/config.js', import.meta.url).href
 
@@ -15,12 +22,10 @@ function createFixture(t, contents) {
   return cwd
 }
 
-function runNode(args, { cwd, env = {}, status = 0 } = {}) {
-  const inherited = Object.entries(process.env)
-    .filter(([name]) => !/^(PORT|NODE_OPTIONS|FORCE_COLOR)$/i.test(name))
+function runNode(args, { cwd, env = {}, status = 0, defaults = emulator } = {}) {
   const result = spawnSync(process.execPath, args, {
     cwd,
-    env: { ...Object.fromEntries(inherited), ...env },
+    env: { ...defaults, ...env },
     encoding: 'utf8',
     timeout: 5000
   })
@@ -66,12 +71,13 @@ test('an empty environment file uses the default port', t => {
   assertLoadedPort(createFixture(t, ''), 3000)
 })
 
-test('the example contains only the default port and works as .env', t => {
+test('the example supplies the default port and complete emulator settings', t => {
   const cwd = createFixture(t)
   const example = new URL('../.env.example', import.meta.url)
-  assert.match(readFileSync(example, 'utf8'), /^PORT=3000\r?\n$/)
+  assert.deepEqual(parseEnv(readFileSync(example, 'utf8')), { PORT: '3000', ...emulator })
   copyFileSync(example, join(cwd, '.env'))
-  assertLoadedPort(cwd, 3000)
+  runNode(['--env-file-if-exists=.env', '--input-type=module', '--eval',
+    `import ${JSON.stringify(configUrl)}`], { cwd, defaults: {} })
 })
 
 test('the environment file supplies the port', t => {
@@ -84,6 +90,17 @@ test('process PORT overrides an invalid file value', t => {
 
 for (const entry of ['server.js', 'config.js']) {
   const script = fileURLToPath(new URL(`../src/${entry}`, import.meta.url))
+  for (const [scenario, defaults] of Object.entries({
+    missing: {}, mixed: { ...emulator, GOOGLE_APPLICATION_CREDENTIALS: 'private-sentinel' },
+    cloudWithHost: { FIREBASE_MODE: 'cloud', FIREBASE_PROJECT_ID: 'offline-target',
+      FIREBASE_AUTH_EMULATOR_HOST: '' }
+  })) {
+    test(`${entry} rejects ${scenario} settings before listening`, () => {
+      const result = runNode([script], { defaults, status: 1 })
+      assert.equal(result.stderr, 'Invalid Firebase configuration\n')
+      assert.equal(result.stdout, '')
+    })
+  }
   for (const { scenario, contents, env } of [
     { scenario: 'invalid file PORT', contents: 'PORT=invalid-sentinel\n' },
     { scenario: 'empty process override', contents: 'PORT=4101\n', env: { PORT: '' } }

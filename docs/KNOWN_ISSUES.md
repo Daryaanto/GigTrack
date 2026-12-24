@@ -18,3 +18,5 @@ Browser checks verified empty lists, missing details and loading and error state
 ## Resolved
 
 - `KI-environment-config-1` (low) — The README and architecture described port 3000 as fixed. [PR #2](https://github.com/Daryaanto/GigTrack/pull/2) documents the default and how to override it.
+
+- `KI-authentication-1` (resolved in [PR #10](https://github.com/Daryaanto/GigTrack/pull/10)) — [Testing](../work/done/authentication/test-report.md#known-issues-to-record) found obsolete anonymous browsing instructions. The [README](../README.md#browse-local-records) now covers both emulators, sign-in and protected reads.

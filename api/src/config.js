@@ -1,3 +1,5 @@
+import { firebaseSettings } from './firebase-admin.js'
+
 export function parsePort(value) {
   if (value === undefined) return 3000
   if (!/^[0-9]+$/.test(value)) return undefined
@@ -11,4 +13,11 @@ export const port = parsePort(process.env.PORT)
 if (port === undefined) {
   console.error('PORT must be an integer from 1 to 65535')
   process.exitCode = 1
+} else {
+  try {
+    firebaseSettings(process.env)
+  } catch {
+    console.error('Invalid Firebase configuration')
+    process.exitCode = 1
+  }
 }

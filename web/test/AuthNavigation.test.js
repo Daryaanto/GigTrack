@@ -1,0 +1,140 @@
+import { createApp, nextTick } from 'vue'
+import { createPinia, disposePinia } from 'pinia'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import AuthView from '../src/views/AuthView.vue'
+import { useAuthStore } from '../src/stores/auth.js'
+import { authMessage } from '../src/auth-errors.js'
+
+const sdk = vi.hoisted(() => ({
+  browserAuth: vi.fn(), onIdTokenChanged: vi.fn(), getIdTokenResult: vi.fn(),
+  getIdToken: vi.fn(), signInWithEmailAndPassword: vi.fn(),
+  createUserWithEmailAndPassword: vi.fn(), signOut: vi.fn()
+}))
+vi.mock('../src/firebase-auth.js', () => ({ browserAuth: sdk.browserAuth }))
+vi.mock('firebase/auth', () => sdk)
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  sdk.browserAuth.mockReturnValue({ currentUser: null })
+  sdk.onIdTokenChanged.mockImplementation((client, observe) => {
+    queueMicrotask(() => observe(client.currentUser))
+    return () => {}
+  })
+  sdk.getIdTokenResult.mockResolvedValue({ claims: {} })
+})
+
+async function mountForm(path) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/login', component: AuthView },
+      { path: '/register', component: AuthView, props: { register: true } }
+    ]
+  })
+  const pinia = createPinia()
+  const auth = useAuthStore(pinia)
+  await auth.initialize()
+  await router.push(path)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(RouterView).use(pinia).use(router)
+  app.mount(host)
+  onTestFinished(() => {
+    app.unmount()
+    disposePinia(pinia)
+    host.remove()
+  })
+  const find = selector => host.querySelector(selector)
+  function fill(name, value) {
+    const field = find('[name="' + name + '"]')
+    field.value = value
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  function submit() {
+    find('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  }
+  return { auth, find, fill, submit, router, host }
+}
+
+test('login validates required fields, protects duplicate submissions and clears safe errors', async () => {
+  const { find, fill, submit, auth, host } = await mountForm('/login')
+  expect(find('h1').textContent).toBe('Login')
+  expect(find('[name=email]').labels[0].textContent).toBe('Email')
+  expect(find('[name=password]').autocomplete).toBe('current-password')
+  expect(find('[name=confirmation]')).toBeNull()
+  expect(find('form').checkValidity()).toBe(false)
+  fill('email', 'invalid')
+  fill('password', 'secret')
+  submit()
+  expect(auth.pending).toBe(false)
+  fill('email', 'user@example.test')
+  const deferred = Promise.withResolvers()
+  sdk.signInWithEmailAndPassword.mockReturnValue(deferred.promise)
+  submit()
+  submit()
+  await nextTick()
+  expect(find('button').disabled).toBe(true)
+  expect(find('[role=status]').textContent).toContain('Signing in')
+  expect(sdk.signInWithEmailAndPassword).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(), 'user@example.test', 'secret')
+  deferred.reject({ code: 'auth/user-not-found', message: 'private diagnostic' })
+  await vi.waitFor(() => expect(find('[role=alert]')).toBeTruthy())
+  expect(host.textContent).not.toMatch(/private|user-not-found|secret/)
+  expect(find('button').disabled).toBe(false)
+  fill('email', 'new@example.test')
+  await nextTick()
+  expect(find('[role=alert]')).toBeNull()
+})
+
+test('registration requires matching passwords and sends only email and password', async () => {
+  const { find, fill, submit, auth } = await mountForm('/register')
+  expect(find('h1').textContent).toBe('Register')
+  expect(find('[name=password]').autocomplete).toBe('new-password')
+  expect(find('[name=password]').minLength).toBe(6)
+  const confirmation = find('[name=confirmation]')
+  expect(confirmation.required).toBe(true)
+  expect(confirmation.labels[0].textContent).toBe('Confirm password')
+  fill('email', 'user@example.test')
+  fill('password', 'secret')
+  fill('confirmation', 'different')
+  submit()
+  await nextTick()
+  expect(find('[role=alert]').textContent).toContain('do not match')
+  expect(document.activeElement).toBe(confirmation)
+  expect(confirmation.getAttribute('aria-invalid')).toBe('true')
+  expect(sdk.createUserWithEmailAndPassword).not.toHaveBeenCalled()
+  fill('confirmation', 'secret')
+  sdk.createUserWithEmailAndPassword.mockImplementation(async client => {
+    client.currentUser = { uid: 'user', email: 'user@example.test' }
+    return { user: client.currentUser }
+  })
+  submit()
+  await vi.waitFor(() => expect(find('[name=password]').value).toBe(''))
+  expect(sdk.createUserWithEmailAndPassword).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(), 'user@example.test', 'secret')
+  expect(auth.signedIn).toBe(true)
+  expect(auth.admin).toBe(false)
+  expect(confirmation.value).toBe('')
+})
+
+test('switching forms clears passwords and errors while preserving a return path', async () => {
+  const { find, fill, router, auth } = await mountForm('/login?redirect=/tickets')
+  fill('password', 'secret')
+  auth.error = 'auth-failed'
+  const href = find('a').getAttribute('href')
+  await router.push(href)
+  await nextTick()
+  expect(router.currentRoute.value.query.redirect).toBe('/tickets')
+  expect(find('[name=confirmation]')).toBeTruthy()
+  expect(find('[name=password]').value).toBe('')
+  expect(find('[role=alert]')).toBeNull()
+})
+
+test('error messages distinguish actionable failures without identifying existing accounts', () => {
+  expect(authMessage('auth/email-already-in-use')).toBe(authMessage('auth/user-not-found'))
+  expect(authMessage('auth/weak-password')).toMatch(/stronger password/)
+  expect(authMessage('auth/network-request-failed')).toMatch(/connection/)
+  expect(authMessage('auth/too-many-requests')).toMatch(/Wait/)
+  expect(authMessage('private diagnostic')).not.toContain('private')
+})

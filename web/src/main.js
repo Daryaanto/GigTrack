@@ -1,6 +1,12 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import App from './App.vue'
+
+import App from '@/App.vue'
 import { createAppRouter } from './router.js'
 
-createApp(App).use(createPinia()).use(createAppRouter()).mount('#app')
+const app = createApp(App)
+
+app.use(createPinia())
+app.use(createAppRouter())
+
+app.mount('#app')

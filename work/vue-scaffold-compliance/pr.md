@@ -4,7 +4,7 @@ artifact: pr
 branch: vue-scaffold-compliance
 base: main
 updated_commit: none
-pr: not created
+pr: https://github.com/Daryaanto/GigTrack/pull/8
 ---
 
 # Adopt the official create-vue scaffold for GigTrack

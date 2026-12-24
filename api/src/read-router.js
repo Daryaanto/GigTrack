@@ -13,12 +13,16 @@ async function boundedRead(read, collection, id, timeoutMs) {
   }
 }
 
-export function createReadRouter(read = readRecords, timeoutMs = 10_000) {
+export function createReadRouter(authenticate, read = readRecords, timeoutMs = 10_000) {
+  if (typeof authenticate !== 'function') throw new TypeError('Authentication required')
   const router = Router()
   for (const collection of ['artists', 'events', 'tickets']) {
     const path = `/api/${collection}`
-    router.get([path, `${path}/:id`], async (req, res) => {
-      const { id } = req.params
+    // Avoid Express decoding a malformed route parameter before authentication.
+    const matched = new RegExp('^' + path + '(?:/[^/]+)?/?$', 'i')
+    router.get(matched, authenticate, async (req, res) => {
+      const segment = req.path.slice(path.length + 1).replace(/\/$/, '')
+      const id = segment ? decodeURIComponent(segment) : undefined
       if (id !== undefined && !isValidId(id)) {
         return res.status(400).json({ error: 'Invalid ID' })
       }
@@ -36,7 +40,7 @@ export function createReadRouter(read = readRecords, timeoutMs = 10_000) {
   }
 
   router.use((error, req, res, next) => {
-    if (error instanceof URIError && error.status === 400) {
+    if (error instanceof URIError) {
       return res.status(400).json({ error: 'Invalid ID' })
     }
     next(error)

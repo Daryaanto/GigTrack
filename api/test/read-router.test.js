@@ -8,14 +8,18 @@ import app from '../src/app.js'
 import { isValidId } from '../src/read-records.js'
 import { createReadRouter } from '../src/read-router.js'
 import { logRequest } from '../src/request-logging.js'
+import { createAuthentication } from '../src/authentication.js'
+
+const authenticate = createAuthentication(async token => ({ uid: 'reader', admin: token === 'admin' }))
 
 async function listen(t, target) {
   const server = target.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => promisify(server.close.bind(server))())
   // A raw path keeps dot segments intact for the server.
-  return async (path, status, expected) => {
+  return async (path, status, expected, token = 'regular') => {
     const req = request({ host: '127.0.0.1', port: server.address().port, path,
+      headers: token ? { Authorization: 'Bearer ' + token } : { 'X-Admin': 'true' },
       signal: AbortSignal.timeout(5000) })
     req.end()
     const [response] = await once(req, 'response')
@@ -35,14 +39,21 @@ test('fixed routes decode once and reject invalid IDs before reading', async t =
     if (id === 'missing') return null
     return id === undefined ? [] : { id }
   }
-  const check = await listen(t, express().use(createReadRouter(read)))
+  const check = await listen(t, express().use(createReadRouter(authenticate, read)))
   const id = ' 音 %2F ?# '
   for (const resource of ['artists', 'events', 'tickets']) {
     const path = '/api/' + resource
+    for (const suffix of ['', '/item', '/%']) {
+      await check(path + suffix, 401, { error: 'Unauthorized' }, null)
+    }
+    assert.deepEqual(calls, [])
     await check(path, 200, [])
     await check(path + '/' + encodeURIComponent(id), 200, { id })
     await check(path + '/missing', 404, { error: 'Record not found' })
     assert.deepEqual(calls.splice(0), [[resource, undefined], [resource, id], [resource, 'missing']])
+    await check(path, 200, [], 'admin')
+    await check(path + '/item', 200, { id: 'item' }, 'admin')
+    assert.deepEqual(calls.splice(0), [[resource, undefined], [resource, 'item']])
   }
   for (const segment of ['.', '%2E%2E', 'a%2Fb', '%', '%FF', '%ED%A0%80',
     '__x__', '__%0A__', encodeURIComponent('é'.repeat(751))]) {
@@ -57,13 +68,16 @@ test('missing and unsafe emulator targets fail closed in the default app', async
   const check = await listen(t, app)
   const original = process.env
   t.after(() => { process.env = original })
-  process.env = { ...original }
-  delete process.env.GCLOUD_PROJECT
-  delete process.env.FIRESTORE_EMULATOR_HOST
-  await check('/api/artists', 500, { error: 'Read failed' })
+  process.env = {}
+  assert.throws(() => createReadRouter(), /Authentication required/)
+  await check('/api/artists', 503, { error: 'Authentication unavailable' })
+  await check('/api/artists', 401, { error: 'Unauthorized' }, null)
+  process.env.FIREBASE_MODE = 'emulator'
+  process.env.FIREBASE_PROJECT_ID = 'demo-gigtrack'
+  process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099'
   process.env.GCLOUD_PROJECT = 'demo-gigtrack'
   process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8081'
-  await check('/api/tickets/item', 500, { error: 'Read failed' })
+  await check('/api/tickets/item', 503, { error: 'Authentication unavailable' })
   await check('/api/health', 200, { ok: true })
 })
 
@@ -74,7 +88,7 @@ test('storage errors and late completion produce one safe response and log each'
   const pending = Promise.withResolvers()
   const target = express().use(logRequest)
   target.get('/api/health', (req, res) => res.json({ ok: true }))
-  target.use(createReadRouter(async (collection, id) => {
+  target.use(createReadRouter(authenticate, async (collection, id) => {
     if (id === 'failure') throw new URIError('privateMarker')
     started.resolve()
     return pending.promise

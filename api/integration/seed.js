@@ -7,6 +7,7 @@ import { promisify, stripVTControlCharacters } from 'node:util'
 import app from '../src/app.js'
 import { requireEmulator } from '../src/firestore.js'
 import { firebaseSettings } from '../src/firebase-admin.js'
+import { readerHeaders } from './auth-fixtures.js'
 import { getConnection, closeConnection } from '../src/read-records.js'
 import { generateData, parseOptions } from '../scripts/seed-data.js'
 import { newProgress, runSeed } from '../scripts/seed-store.js'
@@ -173,6 +174,7 @@ async function mounted(origin, rows) {
 }
 
 async function browse(db) {
+  const headers = await readerHeaders()
   verify(cli(example), example, { artists: 4, events: 8, tickets: 16 },
     [['artists', 4], ['events', 8], ['tickets', 16]])
   const rows = generateData(parseOptions(example))
@@ -182,7 +184,7 @@ async function browse(db) {
   try {
     const origin = 'http://127.0.0.1:' + server.address().port
     async function read(path) {
-      const response = await fetch(origin + '/api/' + path, { signal: AbortSignal.timeout(12_000) })
+      const response = await fetch(origin + '/api/' + path, { headers, redirect: 'error', signal: AbortSignal.timeout(12_000) })
       assert.equal(response.status, 200)
       assert.match(response.headers.get('content-type'), /^application\/json/)
       return response.json()

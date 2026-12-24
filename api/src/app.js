@@ -12,10 +12,11 @@ app.get('/api/health', (req, res) => {
   res.status(200).json({ ok: true })
 })
 
-app.get('/api/auth/admin', createAuthentication(), requireAdmin, (req, res) => {
+const authenticate = createAuthentication()
+app.get('/api/auth/admin', authenticate, requireAdmin, (req, res) => {
   res.set('Cache-Control', 'no-store').json({ admin: true })
 })
 
-app.use(createReadRouter())
+app.use(createReadRouter(authenticate))
 
 export default app

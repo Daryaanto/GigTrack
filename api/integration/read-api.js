@@ -2,15 +2,18 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { withReadFixtures } from './read-fixtures.js'
+import { withIdentity } from './auth-fixtures.js'
 
 test('cleanup runs after callback failure and leaves a fresh emulator for real HTTP reads', async () => {
   const deliberate = new Error('Deliberate callback failure')
   await assert.rejects(withReadFixtures(async () => { throw deliberate }), error => error === deliberate)
 
-  await withReadFixtures(async ({ origin, create, artists, events, tickets }) => {
-    async function check(name, id, status, expected) {
+  await withReadFixtures(async ({ origin, headers, create, artists, events, tickets }) => {
+    async function check(name, id, status, expected, credentials = headers) {
       const path = '/api/' + name + (id ? '/' + encodeURIComponent(id) : '')
-      const response = await fetch(origin + path, { signal: AbortSignal.timeout(12_000) })
+      const response = await fetch(origin + path, {
+        headers: credentials, redirect: 'error', signal: AbortSignal.timeout(12_000)
+      })
       assert.equal(response.status, status, path)
       assert.match(response.headers.get('content-type'), /^application\/json/)
       const actual = await response.json()
@@ -23,6 +26,14 @@ test('cleanup runs after callback failure and leaves a fresh emulator for real H
     }
 
     const records = { artists, events, tickets }
+    await withIdentity(true, async admin => {
+      for (const [name, rows] of Object.entries(records)) {
+        for (const id of [null, rows[0].id]) {
+          await check(name, id, 401, { error: 'Unauthorized' }, { 'X-Admin': 'true' })
+          await check(name, id, 200, id ? rows[0] : rows, admin.headers)
+        }
+      }
+    })
     for (const [name, rows] of Object.entries(records)) {
       await check(name, null, 200, rows)
       for (const row of rows) await check(name, row.id, 200, row)

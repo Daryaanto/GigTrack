@@ -20,6 +20,7 @@ function detail(resource, id) {
     <h1>{{ id === undefined ? titles[resource] : titles[resource].slice(0, -1) + ' details' }}</h1>
     <p v-if="state.kind === 'loading'" role="status">Loading…</p>
     <p v-else-if="state.kind === 'missing'" role="status">Record not found.</p>
+    <p v-else-if="state.kind === 'session'" role="alert">Could not verify your session. Sign out and sign in again.</p>
     <p v-else-if="state.kind === 'error'" role="alert">Could not load {{ resource }}.</p>
     <template v-else-if="state.kind === 'list'">
       <p v-if="!state.rows.length" role="status">No {{ resource }} yet.</p>

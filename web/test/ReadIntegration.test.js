@@ -57,9 +57,15 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
       expect(allText('main a')).toEqual(row.artistIds)
     }
 
+    const expectedToken = await auth.token()
+    expect(Boolean(expectedToken)).toBe(true)
+    let authenticatedReads = 0
     vi.stubGlobal('fetch', (path, options) => {
       if (String(path).startsWith('http://127.0.0.1:9099/')) return nativeFetch(path, options)
       expect(path).toMatch(/^\/api\//)
+      expect(options.headers.Authorization === 'Bearer ' + expectedToken).toBe(true)
+      expect(options.redirect).toBe('error')
+      authenticatedReads++
       return nativeFetch(new URL(path, origin).href, options)
     })
     try {
@@ -80,6 +86,7 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
       checkEvent(events[0])
       await detail('artists', artists[0], artists[0].id)
       expect(allText('dd')).toEqual([artists[0].id, artists[0].name])
+      expect(authenticatedReads).toBeGreaterThanOrEqual(8)
     } finally {
       app.unmount()
       vi.unstubAllGlobals()

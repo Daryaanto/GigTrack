@@ -1,21 +1,10 @@
-import { openFirestore } from './firestore.js'
-
-let connection
+import { closeServerFirebase, serverFirestore } from './firebase-admin.js'
 
 export function getConnection() {
-  connection ??= openFirestore().catch(error => {
-    connection = undefined
-    throw error
-  })
-  return connection
+  return { db: serverFirestore() }
 }
 
-export async function closeConnection() {
-  if (!connection) return
-  const { close } = await connection
-  await close()
-  connection = undefined
-}
+export const closeConnection = closeServerFirebase
 
 export function isValidId(id) {
   return typeof id === 'string' && id.length > 0 && id.isWellFormed() &&

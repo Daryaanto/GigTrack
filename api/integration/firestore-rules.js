@@ -3,13 +3,16 @@ import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing'
 import {
-  collection, deleteDoc, doc, getDocFromServer, getDocsFromServer, setDoc, updateDoc
+  collection, deleteDoc, doc, getDocFromServer, getDocsFromServer, setDoc, updateDoc,
+  connectFirestoreEmulator, getFirestore, terminate
 } from 'firebase/firestore'
 import { requireEmulator } from '../src/firestore.js'
+import { closeServerFirebase, serverFirestore } from '../src/firebase-admin.js'
+import { withIdentity } from './auth-fixtures.js'
 
 const denied = operation => assert.rejects(operation, { code: 'permission-denied' })
 
-async function checkCollection(t, environment, path) {
+async function checkCollection(t, environment, path, realClients) {
   const existingId = randomUUID()
   const absentId = randomUUID()
   try {
@@ -19,7 +22,8 @@ async function checkCollection(t, environment, path) {
 
     const clients = [
       ['anonymous', environment.unauthenticatedContext()],
-      ['signed in', environment.authenticatedContext('test-user')]
+      ['signed in', environment.authenticatedContext('test-user')],
+      ...realClients
     ]
     for (const [identity, context] of clients) {
       const documents = collection(context.firestore(), path)
@@ -53,11 +57,39 @@ test('direct Firestore access is denied', async t => {
     const { projectId, host, port } = requireEmulator(process.env)
     const environment = await initializeTestEnvironment({ projectId, firestore: { host, port } })
     try {
-      for (const path of ['checks', 'checks/parent/children']) {
-        await checkCollection(t, environment, path)
+      const run = async clients => {
+        for (const path of ['checks', 'checks/parent/children']) {
+          await checkCollection(t, environment, path, clients)
+        }
       }
+      // Retain the standalone Firestore-only test command for existing users.
+      if (!('FIREBASE_MODE' in process.env) && !('FIREBASE_AUTH_EMULATOR_HOST' in process.env)) {
+        await t.test('real roles require both emulators', { skip: true }, () => {})
+        return await run([])
+      }
+      await withIdentity(false, async regular => {
+        await withIdentity(true, async admin => {
+          const clients = [regular, admin].map(({ client }, index) => {
+            const db = getFirestore(client)
+            connectFirestoreEmulator(db, host, port)
+            return [index ? 'real admin' : 'real user', { firestore: () => db }]
+          })
+          try {
+            const ref = serverFirestore().collection('checks').doc(randomUUID())
+            await ref.create({ value: 1 })
+            try {
+              assert.equal((await ref.get()).data().value, 1)
+            } finally {
+              await ref.delete()
+            }
+            await run(clients)
+          } finally {
+            await Promise.all(clients.map(([, context]) => terminate(context.firestore())))
+          }
+        })
+      })
     } finally {
-      await environment.cleanup()
+      await Promise.all([environment.cleanup(), closeServerFirebase()])
     }
   } finally {
     clearTimeout(watchdog)

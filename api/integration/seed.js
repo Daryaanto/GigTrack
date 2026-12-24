@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify, stripVTControlCharacters } from 'node:util'
 import app from '../src/app.js'
 import { requireEmulator } from '../src/firestore.js'
+import { firebaseSettings } from '../src/firebase-admin.js'
 import { getConnection, closeConnection } from '../src/read-records.js'
 import { generateData, parseOptions } from '../scripts/seed-data.js'
 import { newProgress, runSeed } from '../scripts/seed-store.js'
@@ -16,6 +17,7 @@ const names = ['artists', 'events', 'tickets']
 const example = ['--artists', '4', '--events', '8', '--tickets', '16',
   '--seed', '17', '--reference-date', '2028-02-29']
 const target = requireEmulator(process.env)
+assert.equal(firebaseSettings(process.env).mode, 'emulator')
 
 function cli(args = [], success = true) {
   // All arguments are fixed test literals. Windows npm.cmd requires a shell.

@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { promisify } from 'node:util'
 import app from '../src/app.js'
 import { requireEmulator } from '../src/firestore.js'
+import { firebaseSettings } from '../src/firebase-admin.js'
 import { closeConnection, getConnection } from '../src/read-records.js'
 
 const collections = ['artists', 'events', 'tickets']
@@ -28,6 +29,7 @@ async function cleanup(created) {
 
 export async function withReadFixtures(run) {
   requireEmulator(process.env)
+  assert.equal(firebaseSettings(process.env).mode, 'emulator')
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const origin = 'http://127.0.0.1:' + server.address().port

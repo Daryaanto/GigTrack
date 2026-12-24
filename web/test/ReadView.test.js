@@ -6,6 +6,17 @@ import { createMemoryHistory } from 'vue-router'
 import App from '../src/App.vue'
 import { createAppRouter } from '../src/router.js'
 
+vi.mock('../src/firebase-auth.js', () => ({ browserAuth: () => ({
+  currentUser: { uid: 'reader', email: 'reader@example.test' }
+}) }))
+vi.mock('firebase/auth', () => ({
+  onIdTokenChanged(client, observe) {
+    observe(client.currentUser)
+    return () => {}
+  },
+  getIdTokenResult: async () => ({ claims: {} })
+}))
+
 const id = 'Ș %2F ?#'
 const artist = { id, name: '<strong>Artist</strong>' }
 const event = {
@@ -28,10 +39,11 @@ async function mount(path) {
     calls.push({ url, signal, ...pending })
     return pending.promise
   })
-  const router = createAppRouter(createMemoryHistory())
+  const pinia = createPinia()
+  const router = createAppRouter(pinia, createMemoryHistory())
   await router.push(path)
   const host = document.createElement('div')
-  app = createApp(App).use(createPinia()).use(router)
+  app = createApp(App).use(pinia).use(router)
   await router.isReady()
   app.mount(host)
   return { calls, router, main: host.querySelector('main') }

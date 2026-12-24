@@ -6,13 +6,23 @@ import { createPinia } from 'pinia'
 import { useThemeStore } from '../src/stores/theme.js'
 import App from '../src/App.vue'
 import { createAppRouter } from '../src/router.js'
+import { useAuthStore } from '../src/stores/auth.js'
+
+vi.mock('../src/firebase-auth.js', () => ({ browserAuth: () => ({ currentUser: null }) }))
+vi.mock('firebase/auth', () => ({
+  onIdTokenChanged(client, observe) {
+    observe(client.currentUser)
+    return () => {}
+  }
+}))
 
 async function mountApp(initialPath) {
   const host = document.createElement('div')
   const app = createApp(App)
-  const router = createAppRouter(createMemoryHistory())
-  await router.push(initialPath)
   const pinia = createPinia()
+  await useAuthStore(pinia).initialize()
+  const router = createAppRouter(pinia, createMemoryHistory())
+  await router.push(initialPath)
   app.use(pinia)
   app.use(router)
   await router.isReady()
@@ -26,9 +36,8 @@ async function mountApp(initialPath) {
   expect(links.map(link => [link.textContent, link.getAttribute('href')])).toEqual([
     ['Home', '/'],
     ['About', '/about'],
-    ['Artists', '/artists'],
-    ['Events', '/events'],
-    ['Tickets', '/tickets'],
+    ['Login', '/login'],
+    ['Register', '/register'],
   ])
 
   async function clickLink(label) {

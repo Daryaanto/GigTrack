@@ -1,7 +1,29 @@
 <script setup>
 import { useThemeStore } from './stores/theme.js'
+import { computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from './stores/auth.js'
+import { accessRedirect } from './router.js'
 
 const store = useThemeStore()
+const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
+void auth.initialize()
+
+const visible = computed(() =>
+  (!route.meta.requiresAuth || auth.signedIn) &&
+  (!route.meta.requiresAdmin || (auth.admin && !auth.rolePending)))
+
+watch(() => [route.fullPath, auth.ready, auth.signedIn, auth.rolePending, auth.admin], () => {
+  if (!auth.ready || auth.rolePending) return
+  const destination = accessRedirect(router, route, auth)
+  if (destination) void router.replace(destination)
+}, { immediate: true })
+
+async function logout() {
+  await auth.logout()
+}
 </script>
 
 <template>
@@ -9,15 +31,26 @@ const store = useThemeStore()
     <nav>
       <RouterLink to="/">Home</RouterLink>
       <RouterLink to="/about">About</RouterLink>
-      <RouterLink to="/artists">Artists</RouterLink>
-      <RouterLink to="/events">Events</RouterLink>
-      <RouterLink to="/tickets">Tickets</RouterLink>
+      <template v-if="auth.signedIn">
+        <RouterLink to="/artists">Artists</RouterLink>
+        <RouterLink to="/events">Events</RouterLink>
+        <RouterLink to="/tickets">Tickets</RouterLink>
+      </template>
+      <template v-else-if="auth.ready">
+        <RouterLink to="/login">Login</RouterLink>
+        <RouterLink to="/register">Register</RouterLink>
+      </template>
     </nav>
     <button type="button" @click="store.toggleTheme()">
       Switch to {{ store.theme === 'light' ? 'dark' : 'light' }}
     </button>
+    <div v-if="auth.signedIn" class="account">
+      <span>{{ auth.user.email }}</span>
+      <button type="button" :disabled="auth.pending" @click="logout">Sign out</button>
+      <span v-if="auth.error === 'auth-failed'" role="alert">Could not sign out. Try again.</span>
+    </div>
     <main>
-      <RouterView />
+      <RouterView v-if="visible" :key="route.meta.requiresAuth ? auth.generation : undefined" />
     </main>
   </div>
 </template>
@@ -40,11 +73,17 @@ const store = useThemeStore()
   background: #172033;
 }
 
-nav {
+nav, .account {
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
   margin-bottom: 1rem;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
+.account {
+  margin-top: 1rem;
 }
 
 nav a,

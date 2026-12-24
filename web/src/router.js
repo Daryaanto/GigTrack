@@ -3,6 +3,9 @@ import HomeView from './views/HomeView.vue'
 import AboutView from './views/AboutView.vue'
 import NotFoundView from './views/NotFoundView.vue'
 import ReadView from './views/ReadView.vue'
+import AuthView from './views/AuthView.vue'
+import AccessDeniedView from './views/AccessDeniedView.vue'
+import { useAuthStore } from './stores/auth.js'
 
 const readRoutes = ['artists', 'events', 'tickets'].flatMap(resource => [
   {
@@ -17,16 +20,46 @@ const readRoutes = ['artists', 'events', 'tickets'].flatMap(resource => [
     component: ReadView,
     props: route => ({ resource, id: route.params.id }),
   },
-])
+]).map(route => ({ ...route, meta: { requiresAuth: true } }))
 
-export function createAppRouter(history = createWebHistory()) {
-  return createRouter({
+function returnPath(router, value) {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') ||
+      /[\\\x00-\x1f]|%5c/i.test(value)) return '/'
+  const target = router.resolve(value)
+  if (!target.name || !target.meta.requiresAuth) return '/'
+  if (['.', '..'].includes(target.params.id)) return '/'
+  return target.fullPath
+}
+
+export function accessRedirect(router, route, auth) {
+  if (route.meta.requiresAuth && !auth.signedIn) {
+    return { name: 'login', query: { redirect: route.fullPath } }
+  }
+  if (route.meta.guestOnly && auth.signedIn) {
+    return returnPath(router, route.query.redirect)
+  }
+  if (route.meta.requiresAdmin && !auth.admin) return { name: 'access-denied' }
+}
+
+export function createAppRouter(pinia, history = createWebHistory()) {
+  const auth = useAuthStore(pinia)
+  const router = createRouter({
     history,
     routes: [
       { path: '/', component: HomeView },
       { path: '/about', component: AboutView },
+      { path: '/login', name: 'login', component: AuthView, meta: { guestOnly: true } },
+      { path: '/register', name: 'register', component: AuthView, props: { register: true },
+        meta: { guestOnly: true } },
+      { path: '/access-denied', name: 'access-denied', component: AccessDeniedView },
       ...readRoutes,
       { path: '/:pathMatch(.*)*', component: NotFoundView },
     ],
   })
+  router.beforeEach(async to => {
+    if (!to.meta.requiresAuth && !to.meta.guestOnly) return
+    await auth.initialize()
+    return accessRedirect(router, to, auth)
+  })
+  return router
 }

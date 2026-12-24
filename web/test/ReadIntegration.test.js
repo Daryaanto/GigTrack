@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { expect, test, vi } from 'vitest'
 import { createApp } from 'vue'
-import { createPinia } from 'pinia'
+import { createPinia, disposePinia } from 'pinia'
+import { useAuthStore } from '../src/stores/auth.js'
 import { createMemoryHistory } from 'vue-router'
 import App from '../src/App.vue'
 import { createAppRouter } from '../src/router.js'
@@ -14,9 +15,22 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
     const { artists, events, tickets } = JSON.parse(process.env.GIGTRACK_READ_RECORDS)
     const nativeFetch = globalThis.fetch
     const host = document.createElement('div')
-    const router = createAppRouter(createMemoryHistory())
+    expect(import.meta.env.VITE_FIREBASE_MODE).toBe('emulator')
+    expect(import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_URL).toBe('http://127.0.0.1:9099')
+    const pinia = createPinia()
+    const auth = useAuthStore(pinia)
+    const router = createAppRouter(pinia, createMemoryHistory())
+    await router.push('/tickets')
+    expect(router.currentRoute.value.name).toBe('login')
+    const email = crypto.randomUUID() + '@example.test'
+    const password = crypto.randomUUID()
+    expect(await auth.register(email, password)).toBe(true)
+    expect(await auth.logout()).toBe(true)
+    expect(await auth.login(email, password)).toBe(true)
+    expect(auth.user.email).toBe(email)
+    expect(auth.admin).toBe(false)
     await router.push('/')
-    const app = createApp(App).use(createPinia()).use(router)
+    const app = createApp(App).use(pinia).use(router)
     await router.isReady()
 
     const allText = selector => [...host.querySelectorAll(selector)].map(node => node.textContent)
@@ -44,6 +58,7 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
     }
 
     vi.stubGlobal('fetch', (path, options) => {
+      if (String(path).startsWith('http://127.0.0.1:9099/')) return nativeFetch(path, options)
       expect(path).toMatch(/^\/api\//)
       return nativeFetch(new URL(path, origin).href, options)
     })
@@ -68,6 +83,8 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
     } finally {
       app.unmount()
       vi.unstubAllGlobals()
+      await auth.logout()
+      disposePinia(pinia)
     }
   },
   60_000

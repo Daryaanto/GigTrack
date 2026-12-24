@@ -6,7 +6,8 @@ import { createAppRouter } from './router.js'
 
 const app = createApp(App)
 
-app.use(createPinia())
-app.use(createAppRouter())
+const pinia = createPinia()
+app.use(pinia)
+app.use(createAppRouter(pinia))
 
 app.mount('#app')

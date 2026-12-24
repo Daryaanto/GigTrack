@@ -5,6 +5,8 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import AuthView from '../src/views/AuthView.vue'
 import { useAuthStore } from '../src/stores/auth.js'
 import { authMessage } from '../src/auth-errors.js'
+import App from '../src/App.vue'
+import { createAppRouter } from '../src/router.js'
 
 const sdk = vi.hoisted(() => ({
   browserAuth: vi.fn(), onIdTokenChanged: vi.fn(), getIdTokenResult: vi.fn(),
@@ -137,4 +139,92 @@ test('error messages distinguish actionable failures without identifying existin
   expect(authMessage('auth/network-request-failed')).toMatch(/connection/)
   expect(authMessage('auth/too-many-requests')).toMatch(/Wait/)
   expect(authMessage('private diagnostic')).not.toContain('private')
+})
+
+function navigation() {
+  const pinia = createPinia()
+  const auth = useAuthStore(pinia)
+  const router = createAppRouter(pinia, createMemoryHistory())
+  // Exercise the admin policy before the demonstration page lands in 7b.
+  router.addRoute({ name: 'admin-test', path: '/admin-test',
+    meta: { requiresAuth: true, requiresAdmin: true }, component: { render: () => 'Protected admin' } })
+  const host = document.createElement('div')
+  let app
+  onTestFinished(() => {
+    app?.unmount()
+    disposePinia(pinia)
+    vi.unstubAllGlobals()
+  })
+  function mount() {
+    app = createApp(App).use(pinia).use(router)
+    app.mount(host)
+  }
+  return { router, auth, host, mount }
+}
+
+test('direct guest entry returns to the exact protected URL and sign-out removes content', async () => {
+  const { router, host, mount } = navigation()
+  vi.stubGlobal('fetch', vi.fn(async () => ({ status: 200, ok: true, json: async () => [] })))
+  const path = '/tickets?view=list#top'
+  await router.push(path)
+  expect(router.currentRoute.value.name).toBe('login')
+  expect(router.currentRoute.value.query.redirect).toBe(path)
+  mount()
+  expect(host.textContent).not.toContain('Artists')
+  const [client, observe] = sdk.onIdTokenChanged.mock.calls[0]
+  client.currentUser = { uid: 'reader', email: 'reader@example.test' }
+  await observe(client.currentUser)
+  await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(path))
+  expect(host.textContent).toContain('reader@example.test')
+  expect([...host.querySelectorAll('nav a')].map(a => a.textContent))
+    .toEqual(['Home', 'About', 'Artists', 'Events', 'Tickets'])
+  sdk.signOut.mockImplementation(async () => {
+    client.currentUser = null
+    await observe(null)
+  })
+  host.querySelector('.account button').click()
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+  expect(host.querySelector('.account')).toBeNull()
+  expect(host.querySelector('main h1').textContent).toBe('Login')
+  expect(host.textContent).not.toContain('reader@example.test')
+  await router.push('/tickets')
+  expect(router.currentRoute.value.name).toBe('login')
+})
+
+test('signed-in users leave guest routes only for known internal protected destinations', async () => {
+  sdk.browserAuth.mockReturnValue({ currentUser: { uid: 'reader' } })
+  const { router } = navigation()
+  for (const redirect of ['https://outside.test', '//outside.test', '/\\outside.test', '/login',
+    '/register', '/about', '/missing', '/artists/%5Cbad', '/events/..', ['/tickets', '/artists']]) {
+    await router.push({ name: 'register', query: { redirect } })
+    expect(router.currentRoute.value.path).toBe('/')
+  }
+  await router.push({ name: 'login', query: { redirect: '/events/abc%20def' } })
+  expect(router.currentRoute.value.fullPath).toBe('/events/abc%20def')
+})
+
+test('admin guard waits for restored claims and mounted access ends on role loss', async () => {
+  const client = { currentUser: { uid: 'admin', email: 'admin@example.test' } }
+  sdk.browserAuth.mockReturnValue(client)
+  const claims = Promise.withResolvers()
+  sdk.getIdTokenResult.mockReturnValueOnce(claims.promise)
+  const { router, host, mount } = navigation()
+  const entry = router.push('/admin-test')
+  await vi.waitFor(() => expect(sdk.getIdTokenResult).toHaveBeenCalledOnce())
+  expect(router.currentRoute.value.path).toBe('/')
+  claims.resolve({ claims: { admin: true } })
+  await entry
+  mount()
+  expect(host.textContent).toContain('Protected admin')
+  const refresh = Promise.withResolvers()
+  sdk.getIdTokenResult.mockReturnValueOnce(refresh.promise)
+  const update = sdk.onIdTokenChanged.mock.calls[0][1](client.currentUser)
+  await nextTick()
+  expect(host.textContent).not.toContain('Protected admin')
+  refresh.resolve({ claims: {} })
+  await update
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/access-denied'))
+  expect(host.querySelector('main a').getAttribute('href')).toBe('/')
+  await router.push('/admin-test')
+  expect(router.currentRoute.value.path).toBe('/access-denied')
 })

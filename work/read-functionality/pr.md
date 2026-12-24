@@ -4,7 +4,7 @@ artifact: pr
 branch: read-functionality
 base: main
 updated_commit: none
-pr: not created
+pr: https://github.com/Daryaanto/GigTrack/pull/7
 ---
 
 # Browse artists, events and tickets from the local Firestore emulator

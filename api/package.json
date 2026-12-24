@@ -7,6 +7,7 @@
     "predev": "node --env-file-if-exists=.env src/config.js",
     "dev": "node --env-file-if-exists=.env --watch src/server.js",
     "test": "node --test",
+    "seed": "node scripts/seed.js",
     "check:firestore": "node --env-file-if-exists=.env.firestore scripts/check-firestore.js",
     "test:rules": "node --env-file-if-exists=.env.firestore --test integration/firestore-rules.js"
   },
@@ -15,6 +16,7 @@
     "firebase-admin": "13.6.0"
   },
   "devDependencies": {
+    "@faker-js/faker": "9.9.0",
     "@firebase/rules-unit-testing": "5.0.0",
     "firebase": "12.6.0"
   }

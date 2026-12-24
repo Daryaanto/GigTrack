@@ -3,6 +3,8 @@ Browser checks verified empty lists, missing details and loading and error state
 
 ## Open
 
+- `KI-seed-data-1` (low) — The seed-data clean installs reproduced the `uuid` and `whatwg-encoding` deprecation warnings tracked as `KI-firestore-setup-1` and `KI-vue-foundation-1`. Installation and tests passed. See the [seed-data test report](../work/done/seed-data/test-report.md#known-issues-to-record).
+
 - `KI-vue-scaffold-compliance-1` (low) — Some transitive web dependencies require Node.js 22.18.0 or later within 22.x. The clean install, tests and build passed on 22.12.0 with engine warnings before and after migration. Use 22.18.0 or later within 22.x to avoid these warnings.
 
 - `KI-read-functionality-1` (minor) — Whitespace-only IDs can leave relationship links or blank-name list entries without readable labels. See [review F1 and its fix criteria](TECH_DEBT.md#open).

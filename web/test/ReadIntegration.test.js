@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+import { expect, test, vi } from 'vitest'
+import { createApp } from 'vue'
+import { createPinia } from 'pinia'
+import { createMemoryHistory } from 'vue-router'
+import App from '../src/App.vue'
+import { createAppRouter } from '../src/router.js'
+
+test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
+  'real API lists, details and ticket to event to artist links',
+  async () => {
+    const origin = process.env.GIGTRACK_READ_ORIGIN
+    expect(origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+    const { artists, events, tickets } = JSON.parse(process.env.GIGTRACK_READ_RECORDS)
+    const nativeFetch = globalThis.fetch
+    const host = document.createElement('div')
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/')
+    const app = createApp(App).use(createPinia()).use(router)
+    await router.isReady()
+
+    const allText = selector => [...host.querySelectorAll(selector)].map(node => node.textContent)
+    async function click(selector, text, path, ready) {
+      const link = [...host.querySelectorAll(selector)].find(node => node.textContent === text)
+      expect(link).toBeDefined()
+      link.click()
+      await vi.waitFor(() => {
+        expect(router.currentRoute.value.path).toBe(path)
+        expect(host.querySelector(ready)).toBeTruthy()
+      }, { timeout: 12_000 })
+    }
+    async function list(resource, labels) {
+      const title = resource[0].toUpperCase() + resource.slice(1)
+      await click('nav a', title, '/' + resource, 'main > section > ul a')
+      expect(allText('main a').sort()).toEqual(labels.sort())
+    }
+    async function detail(resource, row, label) {
+      await click('main a', label, '/' + resource + '/' + encodeURIComponent(row.id), 'main dl')
+      expect(host.querySelector('dd').textContent).toBe(row.id)
+    }
+    function checkEvent(row) {
+      expect(allText('dd').slice(0, 5)).toEqual([row.id, row.name, row.type, row.date, row.venue])
+      expect(allText('main a')).toEqual(row.artistIds)
+    }
+
+    vi.stubGlobal('fetch', (path, options) => {
+      expect(path).toMatch(/^\/api\//)
+      return nativeFetch(new URL(path, origin).href, options)
+    })
+    try {
+      app.mount(host)
+      await list('artists', artists.map(row => row.name))
+      await detail('artists', artists[0], artists[0].name)
+      expect(allText('dd')).toEqual([artists[0].id, artists[0].name])
+
+      await list('events', events.map(row => row.name))
+      await detail('events', events[0], events[0].name)
+      checkEvent(events[0])
+
+      const ticketLabel = row => row.id + ' — ' + row.price
+      await list('tickets', tickets.map(ticketLabel))
+      await detail('tickets', tickets[0], ticketLabel(tickets[0]))
+      expect(allText('dd')).toEqual([tickets[0].id, events[0].id, String(tickets[0].price)])
+      await detail('events', events[0], tickets[0].eventId)
+      checkEvent(events[0])
+      await detail('artists', artists[0], artists[0].id)
+      expect(allText('dd')).toEqual([artists[0].id, artists[0].name])
+    } finally {
+      app.unmount()
+      vi.unstubAllGlobals()
+    }
+  },
+  60_000
+)

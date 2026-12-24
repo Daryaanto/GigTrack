@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { request } from 'node:http'
+import test from 'node:test'
+import { promisify } from 'node:util'
+import express from 'express'
+import app from '../src/app.js'
+import { isValidId } from '../src/read-records.js'
+import { createReadRouter } from '../src/read-router.js'
+import { logRequest } from '../src/request-logging.js'
+
+async function listen(t, target) {
+  const server = target.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => promisify(server.close.bind(server))())
+  // A raw path keeps dot segments intact for the server.
+  return async (path, status, expected) => {
+    const req = request({ host: '127.0.0.1', port: server.address().port, path,
+      signal: AbortSignal.timeout(5000) })
+    req.end()
+    const [response] = await once(req, 'response')
+    let body = ''
+    response.setEncoding('utf8')
+    for await (const chunk of response) body += chunk
+    assert.equal(response.statusCode, status, path)
+    assert.match(response.headers['content-type'], /^application\/json/)
+    assert.deepEqual(JSON.parse(body), expected)
+  }
+}
+
+test('fixed routes decode once and reject invalid IDs before reading', async t => {
+  const calls = []
+  const read = async (collection, id) => {
+    calls.push([collection, id])
+    if (id === 'missing') return null
+    return id === undefined ? [] : { id }
+  }
+  const check = await listen(t, express().use(createReadRouter(read)))
+  const id = ' 音 %2F ?# '
+  for (const resource of ['artists', 'events', 'tickets']) {
+    const path = '/api/' + resource
+    await check(path, 200, [])
+    await check(path + '/' + encodeURIComponent(id), 200, { id })
+    await check(path + '/missing', 404, { error: 'Record not found' })
+    assert.deepEqual(calls.splice(0), [[resource, undefined], [resource, id], [resource, 'missing']])
+  }
+  for (const segment of ['.', '%2E%2E', 'a%2Fb', '%', '%FF', '%ED%A0%80',
+    '__x__', '__%0A__', encodeURIComponent('é'.repeat(751))]) {
+    await check('/api/events/' + segment, 400, { error: 'Invalid ID' })
+  }
+  assert.deepEqual(calls, [])
+  for (const value of ['', undefined, 1, '\ud800', '\udfff']) assert.equal(isValidId(value), false)
+  assert.ok(isValidId('é'.repeat(750)))
+})
+
+test('missing and unsafe emulator targets fail closed in the default app', async t => {
+  const check = await listen(t, app)
+  const original = process.env
+  t.after(() => { process.env = original })
+  process.env = { ...original }
+  delete process.env.GCLOUD_PROJECT
+  delete process.env.FIRESTORE_EMULATOR_HOST
+  await check('/api/artists', 500, { error: 'Read failed' })
+  process.env.GCLOUD_PROJECT = 'demo-gigtrack'
+  process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8081'
+  await check('/api/tickets/item', 500, { error: 'Read failed' })
+  await check('/api/health', 200, { ok: true })
+})
+
+test('storage errors and late completion produce one safe response and log each', async t => {
+  const logs = []
+  t.mock.method(console, 'log', line => logs.push(JSON.parse(line)))
+  const started = Promise.withResolvers()
+  const pending = Promise.withResolvers()
+  const target = express().use(logRequest)
+  target.get('/api/health', (req, res) => res.json({ ok: true }))
+  target.use(createReadRouter(async (collection, id) => {
+    if (id === 'failure') throw new URIError('privateMarker')
+    started.resolve()
+    return pending.promise
+  }, 200))
+  const check = await listen(t, target)
+  await check('/api/artists/failure', 500, { error: 'Read failed' })
+  const stalled = check('/api/artists', 500, { error: 'Read failed' })
+  await started.promise
+  await check('/api/health', 200, { ok: true })
+  await stalled
+  pending.resolve([{ name: 'privateMarker' }])
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(logs.map(({ path, status }) => [path, status]), [
+    ['/api/artists/failure', 500], ['/api/health', 200], ['/api/artists', 500]
+  ])
+  assert.doesNotMatch(JSON.stringify(logs), /privateMarker/)
+})

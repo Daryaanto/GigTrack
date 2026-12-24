@@ -21,10 +21,17 @@
 - `firestore-setup` — Root `firebase.json` loads `firestore.rules` in the emulator to deny direct client reads and writes recursively. Admin bypasses these rules, so Express must enforce authorization.
 - `firestore-setup` — `api/integration/firestore-rules.js` uses temporary fixtures and simulated clients to verify exact denials at two depths without introducing an application schema or browser SDK dependency.
 
+- `read-functionality` — `api/src/read-router.js` validates IDs on six fixed GET routes and limits each read to 10 seconds so storage failures produce safe JSON errors while health stays independent. SDK work may continue after timeout.
+- `read-functionality` — `api/src/read-records.js` shares a lazy Admin connection across concurrent requests and returns only document IDs and approved fields to exclude private or spoofed values.
+- `read-functionality` — Artists have names, events have names, venues, types, dates and `artistIds`, and tickets have prices and an `eventId`. Batched lookups reject broken references through both levels while preserving artist order and duplicates.
+- `read-functionality` — Six named routes share `ReadView.vue` and `useRead.js` to fetch through Express after navigation, encode IDs once and ignore superseded responses.
+- `read-functionality` — Vite proxies the API path segment to loopback in development and preview using `PORT` or 3000 so relative requests work without intercepting routes such as `/apiary`.
+- `read-functionality` — `api/integration/read-fixtures.js` checks for empty collections and verifies targeted cleanup so real HTTP and mounted Vue tests leave no sample data behind.
+
 ## Planned decisions
 
 - Centralize validation and authorization in the Express API to prevent direct browser writes.
-- Preserve Firestore document relationships through `artistIds` and `eventId`.
+- Enforce `artistIds` and `eventId` relationships on future writes to prevent dangling references.
 - Planned Firebase Authentication: managed identity rather than custom password storage.
 - Scope documents to owners and verify identity and ownership in Express. Cloud Admin access will require Application Default Credentials and IAM permissions.
 - Planned deletion restrictions for referenced documents rather than cascading deletion; verify implementation during CRUD task.

@@ -1,6 +1,6 @@
 # GigTrack
 
-GigTrack is a web application in development for tracking concerts, festivals, favorite artists and purchased tickets. The standalone web client offers Home and About pages with a light or dark theme. The API provides a public health check.
+GigTrack lets you browse artists, concerts, festivals and tickets in a local Firestore emulator. Follow a ticket to its event and an event to its artists. **Use synthetic data only.** Reads are unauthenticated. The API has no write endpoints, and Firestore rules deny direct client access.
 
 ## Run the web client locally
 
@@ -12,7 +12,7 @@ npm --prefix web test
 npm --prefix web run dev -- --host 127.0.0.1
 ```
 
-Open the URL Vite prints. The web client needs no API server, credentials or environment file.
+Open the URL Vite prints. Home, About, theme switching and missing-page recovery work independently. For Artists, Events and Tickets, follow the [local browsing setup](#browse-local-records).
 
 - **Home** (`/`) shows “GigTrack” and “Track concerts, festivals, artists and tickets.”
 - **About** (`/about`) shows “About GigTrack”. The links and browser Back and Forward buttons change pages without reloading. The current link appears in bold.
@@ -28,7 +28,7 @@ npm --prefix web run preview -- --host 127.0.0.1
 
 ## Run the API locally
 
-Use npm and a Node.js LTS release that supports `--env-file-if-exists` (22.9.0 or later on Node 22). No credentials, environment file or Firebase setup are required. From the repository root, install dependencies, run the tests and start the server.
+For the health check and offline tests, no Firebase setup or credentials are required. From the repository root, install dependencies, run the tests and start the server.
 
 ```sh
 npm --prefix api ci
@@ -46,6 +46,32 @@ curl -i http://127.0.0.1:3000/api/health
 
 An anonymous `GET /api/health` returns HTTP 200 with the media type `application/json` and the body `{"ok":true}`. This confirms that the API process responds. It does not check Firebase connectivity. Unknown paths receive Express's default HTTP 404 response.
 
+## Browse local records
+
+Install both packages as above. Use Java 21+ and Firebase CLI 14.14.0. Stop any previous API and Vite sessions. From the repository root, run each command in its own terminal, waiting for Firestore to start first.
+
+```sh
+firebase emulators:start --config firebase.json --only firestore --project demo-gigtrack
+node --env-file=api/.env.firestore.example api/src/server.js
+npm --prefix web run dev -- --host 127.0.0.1
+```
+
+The example supplies `GCLOUD_PROJECT=demo-gigtrack` and `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080`. Clear conflicting shell settings first. The Node command bypasses `api/.env`. The npm start and dev scripts load only `api/.env` and the process environment, so they need both emulator settings there for reads.
+
+Vite forwards `/api` requests to Express on `127.0.0.1:3000` in development and preview. To change the target, set the same free `PORT` in **both** the Express and Vite terminals before startup (in PowerShell, `$env:PORT = '4101'`). Vite does not read `api/.env`.
+
+Open the Vite URL and select **Artists**, **Events** or **Tickets**. A fresh emulator shows empty lists because persistent sample data is planned for Task 5. Try `/artists/missing` for “Record not found.” With data present, select a list entry to see its details. Each page shows a loading message while waiting and a safe error if the request fails. Stop each process with Ctrl+C.
+
+| List page | GET endpoint | Public fields |
+| --- | --- | --- |
+| `/artists` | `/api/artists` | `id`, `name` |
+| `/events` | `/api/events` | `id`, `name`, `venue`, `type` (concert or festival), `date` (YYYY-MM-DD), `artistIds` (array of strings) |
+| `/tickets` | `/api/tickets` | `id`, `eventId`, `price` (finite number, no assumed currency) |
+
+Append `/:id` to either path for details, encoding the document ID once as a URL segment. All scalar fields except price are strings. Successful GETs return HTTP 200 with a JSON array (possibly `[]`) or one object for details. The API takes `id` from the document path.
+
+Read errors have a single JSON field, for example `{"error":"Invalid ID"}` (400). A missing requested record returns 404 (`Record not found`). Invalid data, broken references, configuration or storage failures and the 10-second deadline return 500 (`Read failed`). Health remains available.
+
 ## Read request logs
 
 After the health check, look in the server terminal for a line like this one.
@@ -60,7 +86,7 @@ Logs omit query strings, headers and bodies. **Keep secrets out of URL paths.** 
 
 ## Configure the API port
 
-Both startup commands listen only on `127.0.0.1`. They use the process environment's `PORT` first, then `PORT` from `api/.env`, and default to 3000 only when both are absent.
+The npm `start` and `dev` scripts listen only on `127.0.0.1`. They use the process environment's `PORT` first, then `PORT` from `api/.env`, and default to 3000 only when both are absent.
 
 To save a local setting, copy `api/.env.example` to `api/.env` if you do not already have one. Edit the ignored local file to choose an available port, for example `PORT=4101`. Restart the API after changing settings.
 
@@ -68,19 +94,21 @@ Use only ASCII digits representing a value from 1 through 65535. An empty or inv
 
 ## Verify Firestore locally
 
-The Firestore checks run separately from `npm --prefix api test`. They use a disposable emulator and need no login or cloud credentials. Keep real credentials outside the repository.
+These checks run separately from offline tests. The default web suite skips the live UI test. Use a disposable emulator with no cloud credentials and keep real credentials outside the repository.
 
-1. Install the API dependencies with `npm --prefix api ci`, including development and optional dependencies. Use Node.js 22.12+ in the 22.x series, Java 21+ and Firebase CLI 14.14.0. Leave port 8080 free.
-2. Copy `api/.env.firestore.example` to `api/.env.firestore` only if the local file is absent. This ignored file is separate from the API port settings. Clear conflicting shell variables because they take precedence. Both checks accept only `GCLOUD_PROJECT=demo-gigtrack` and `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080`.
+1. Install both packages as above, including development and optional dependencies. Use Java 21+ and Firebase CLI 14.14.0. Stop the manual emulator to free port 8080.
+2. For the Admin and rules scripts, copy `api/.env.firestore.example` to `api/.env.firestore` only if the local file is absent. The HTTP and UI scripts inherit the emulator settings from the Firebase CLI. Clear conflicting shell variables first. Use only `GCLOUD_PROJECT=demo-gigtrack` and `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080`.
 3. From the repository root, run the following command. The CLI loads `firestore.rules` through `firebase.json` and stops the emulator after the checks. Treat any warning about missing rules as a failure.
 
 ```sh
-firebase emulators:exec --config firebase.json --only firestore --project demo-gigtrack "npm --prefix api run check:firestore && npm --prefix api run test:rules"
+firebase emulators:exec --config firebase.json --only firestore --project demo-gigtrack "npm --prefix api run check:firestore && npm --prefix api run test:rules && node --test api/integration/read-api.js && node api/integration/read-ui.js"
 ```
 
 Expect `Local Firestore read succeeded` after the Admin SDK reads one missing document without writing. The rules suite creates temporary fixtures and checks that anonymous and simulated signed-in clients receive `permission-denied` for get, list, create, update and delete at both top-level and nested paths. All 20 denials must pass.
 
-With the emulator stopped, running the two npm commands separately should produce nonzero exits. The Admin check has a 10-second timeout and the rules suite has a 60-second timeout, plus process startup time. Neither falls back to cloud storage.
+The HTTP and mounted Vue suites run serially against real Express listeners. They require empty `artists`, `events` and `tickets` collections. Each creates temporary records and verifies deletion of only its own records, tickets first, then events and artists, even after a test callback fails. Confirm the opt-in UI test passes without a skip.
+
+With the emulator stopped, running `npm --prefix api run check:firestore` and `npm --prefix api run test:rules` separately should produce nonzero exits. The Admin check has a 10-second timeout and the rules suite has a 60-second timeout, plus process startup time. Neither falls back to cloud storage.
 
 The Admin SDK bypasses Firestore Security Rules. Future API operations must verify identity and ownership. Cloud access would require Application Default Credentials and IAM permissions, which the emulator cannot verify.
 
@@ -95,7 +123,7 @@ The Admin SDK bypasses Firestore Security Rules. Future API operations must veri
 
 ## Technology Stack
 
-The API uses Node.js and Express 5. Its local Firestore check uses the Firebase Admin SDK. The web client uses Vue 3, Vite, Vue Router for navigation and Pinia for shared theme state. Firebase Authentication and persistent storage for application data are planned.
+The API uses Node.js, Express 5 and the Firebase Admin SDK for local Firestore access. The web client uses Vue 3, Vite, Vue Router for navigation and Pinia for shared theme state. Firebase Authentication is planned.
 
 ## Development Workflow
 

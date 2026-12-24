@@ -26,6 +26,9 @@ async function mountApp(initialPath) {
   expect(links.map(link => [link.textContent, link.getAttribute('href')])).toEqual([
     ['Home', '/'],
     ['About', '/about'],
+    ['Artists', '/artists'],
+    ['Events', '/events'],
+    ['Tickets', '/tickets'],
   ])
 
   async function clickLink(label) {

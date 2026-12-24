@@ -4,7 +4,7 @@ artifact: pr
 branch: seed-data
 base: main
 updated_commit: none
-pr: not created
+pr: https://github.com/Daryaanto/GigTrack/pull/9
 ---
 
 # Add reproducible Firestore seed data for GigTrack

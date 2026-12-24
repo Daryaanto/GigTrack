@@ -32,6 +32,12 @@
 - `vue-scaffold-compliance` — Vite and `web/jsconfig.json` map `@` to `web/src` so the build and editor resolve the same `@/App.vue` import at startup.
 - `vue-scaffold-compliance` — `web/vitest.config.js` merges Vite settings and sets the web root and jsdom environment so tests share the Vue plugin and alias while retaining default test discovery.
 
+- `seed-data` — `api/scripts/seed.js` is an explicit CLI that reuses the local-only Admin guard and bounds each storage operation to 10 seconds so seeding stays independent of Express startup and unavailable storage fails promptly.
+- `seed-data` — `api/scripts/seed-data.js` uses dev-only Faker 9.9.0, a fixed UTC reference date and IDs derived from the normalized options to reproduce records across reruns and give each configuration distinct paths.
+- `seed-data` — Offline validation checks the existing `artistIds` and `eventId` references so generated records work with the existing API and Vue views without schema changes.
+- `seed-data` — `api/scripts/seed-store.js` compares complete documents before writing and creates only missing records in parent-first batches of up to 500 so existing data is preserved. Batches commit independently and an identical rerun reconciles partial progress.
+- `seed-data` — `api/integration/seed.js` verifies written records, recovery and ticket-to-event-to-artist navigation with separate disposable emulator runs. See the [seed-data test report](../work/done/seed-data/test-report.md).
+
 ## Planned decisions
 
 - Centralize validation and authorization in the Express API to prevent direct browser writes.

@@ -3,6 +3,8 @@ Browser checks verified empty lists, missing details and loading and error state
 
 ## Open
 
+- `KI-vue-scaffold-compliance-1` (low) — Some transitive web dependencies require Node.js 22.18.0 or later within 22.x. The clean install, tests and build passed on 22.12.0 with engine warnings before and after migration. Use 22.18.0 or later within 22.x to avoid these warnings.
+
 - `KI-read-functionality-1` (minor) — Whitespace-only IDs can leave relationship links or blank-name list entries without readable labels. See [review F1 and its fix criteria](TECH_DEBT.md#open).
 - `KI-read-functionality-2` (unconfirmed) — One development run passed 17 of 18 API tests. The failing case and cause are unknown. Four reruns and independent testing passed all 18. Capture full runner output if it recurs.
 - `KI-read-functionality-3` (low) — Installation reproduced the existing `uuid` and `whatwg-encoding` warnings tracked below as `KI-firestore-setup-1` and `KI-vue-foundation-1`.

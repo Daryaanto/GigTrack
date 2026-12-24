@@ -11,6 +11,7 @@
 - [x] Task 3.b: `firestore-rules` ([PR #6](https://github.com/Daryaanto/GigTrack/pull/6))
 - [x] Task 4.a: `read-api` ([PR #7](https://github.com/Daryaanto/GigTrack/pull/7))
 - [x] Task 4.b: `read-views` ([PR #7](https://github.com/Daryaanto/GigTrack/pull/7))
+- [x] Correction: `vue-scaffold-compliance` ([PR #8](https://github.com/Daryaanto/GigTrack/pull/8))
 - [ ] Task 5: `seed-data`
 - [ ] Task 6: `authentication`
 - [ ] Task 7.a: `api-validation`

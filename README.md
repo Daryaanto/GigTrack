@@ -4,7 +4,7 @@ GigTrack lets you browse artists, concerts, festivals and tickets in a local Fir
 
 ## Run the web client locally
 
-Use npm and Node.js 22.12.0 or later in the 22.x series. From the repository root, install the web dependencies, run the Vitest integration tests and start Vite.
+Use npm and preferably Node.js 22.18.0 or later in the 22.x series. The web install, tests and build also passed on 22.12.0, with engine warnings from transitive dependencies. From the repository root, install the web dependencies, run the default Vitest suite and start Vite.
 
 ```sh
 npm --prefix web ci
@@ -124,6 +124,8 @@ The Admin SDK bypasses Firestore Security Rules. Future API operations must veri
 ## Technology Stack
 
 The API uses Node.js, Express 5 and the Firebase Admin SDK for local Firestore access. The web client uses Vue 3, Vite, Vue Router for navigation and Pinia for shared theme state. Firebase Authentication is planned.
+
+Task 2.a started with a manual Vite setup. After Task 4, GigTrack migrated to an official `create-vue@3.20261210.1` JavaScript scaffold with Vue Router, Pinia and Vitest. The [migration record](work/done/vue-scaffold-compliance/scaffold.md) documents the generator command, file comparisons and verification. The generator requires Node.js `^22.18.0` or `>=24.12.0`. You can run the checked-in client without generating a project.
 
 ## Development Workflow
 

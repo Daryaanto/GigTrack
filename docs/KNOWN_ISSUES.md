@@ -1,7 +1,11 @@
 # Known issues
-Browser checks in Vite development and production preview cover direct links, navigation, missing-page recovery and theme changes. Local Firestore checks verified the Admin read and all 20 direct client denials. Cloud IAM and end-to-end browser access through the API remain unverified.
+Browser checks verified empty lists, missing details and loading and error states through both Vite proxies. Mounted Vue tests followed links between temporary records through Express and the emulator. Cloud IAM remains unverified.
 
 ## Open
+
+- `KI-read-functionality-1` (minor) — Whitespace-only IDs can leave relationship links or blank-name list entries without readable labels. See [review F1 and its fix criteria](TECH_DEBT.md#open).
+- `KI-read-functionality-2` (unconfirmed) — One development run passed 17 of 18 API tests. The failing case and cause are unknown. Four reruns and independent testing passed all 18. Capture full runner output if it recurs.
+- `KI-read-functionality-3` (low) — Installation reproduced the existing `uuid` and `whatwg-encoding` warnings tracked below as `KI-firestore-setup-1` and `KI-vue-foundation-1`.
 
 - `KI-firestore-setup-1` (low) — npm warns that transitive API dependencies `uuid` 8 and 9 are deprecated. Installation and tests succeeded. The web installation also reproduced `KI-vue-foundation-1`.
 

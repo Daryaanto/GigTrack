@@ -1,10 +1,17 @@
 # GigTrack
 
-GigTrack lets you browse artists, concerts, festivals and tickets in a local Firestore emulator. Follow a ticket to its event and an event to its artists. **Use synthetic data only.** Reads are unauthenticated. The API has no write endpoints, and Firestore rules deny direct client access.
+GigTrack lets you browse artists, concerts, festivals and tickets in a local Firestore emulator. Follow a ticket to its event and an event to its artists. **Use synthetic data only.** Register with email and password to browse the shared catalog. Administrators can also verify their role at `/admin`. The API has no write endpoints, and Firestore rules deny direct client access.
 
 ## Run the web client locally
 
-Use npm and preferably Node.js 22.18.0 or later in the 22.x series. The web install, tests and build also passed on 22.12.0, with engine warnings from transitive dependencies. From the repository root, install the web dependencies, run the default Vitest suite and start Vite.
+Use npm and preferably Node.js 22.18.0 or later in the 22.x series. The web install, tests and build also passed on 22.12.0, with engine warnings from transitive dependencies. From the repository root, use fresh PowerShell terminals without cloud credentials or conflicting environment overrides. Copy the local examples once. If either file already exists, compare it with its example before starting. Keep local settings private.
+
+```powershell
+if (!(Test-Path web/.env.local)) { Copy-Item web/.env.example web/.env.local }
+if (!(Test-Path api/.env)) { Copy-Item api/.env.example api/.env }
+```
+
+Install the web dependencies, run the default Vitest suite and start Vite. Restart Vite and rebuild preview files after changing web settings.
 
 ```sh
 npm --prefix web ci
@@ -28,7 +35,7 @@ npm --prefix web run preview -- --host 127.0.0.1
 
 ## Run the API locally
 
-For the health check and offline tests, no Firebase setup or credentials are required. From the repository root, install dependencies, run the tests and start the server.
+Offline tests need no Firebase services. Server startup validates the Firebase settings in the [local setup](#run-the-web-client-locally) even for health checks. Health needs no running emulators or credentials. From the repository root, install dependencies, run the tests and start the server.
 
 ```sh
 npm --prefix api ci
@@ -41,36 +48,59 @@ The configuration tests use isolated processes and temporary files. The HTTP tes
 In another terminal, check the running server. Replace 3000 if you configured a different port.
 
 ```sh
-curl -i http://127.0.0.1:3000/api/health
+curl.exe -i http://127.0.0.1:3000/api/health
 ```
 
 An anonymous `GET /api/health` returns HTTP 200 with the media type `application/json` and the body `{"ok":true}`. This confirms that the API process responds. It does not check Firebase connectivity. Unknown paths receive Express's default HTTP 404 response.
 
 ## Browse local records
 
-Install both packages as above. Use Java 21+ and Firebase CLI 14.14.0. Stop any previous API and Vite sessions. From the repository root, run each command in its own terminal, waiting for Firestore to start first.
+Install both packages and prepare the two environment files above. Use Java 21+ and Firebase CLI 14.14.0. Stop previous API and Vite sessions. Run these commands in separate terminals from the repository root. Wait for both emulators before starting the API and web client.
 
-```sh
-firebase emulators:start --config firebase.json --only firestore --project demo-gigtrack
-node --env-file=api/.env.firestore.example api/src/server.js
-npm --prefix web run dev -- --host 127.0.0.1
+```powershell
+firebase.cmd emulators:start --only 'auth,firestore' --project demo-gigtrack
+npm.cmd --prefix api start
+npm.cmd --prefix web run dev -- --host 127.0.0.1
 ```
 
-The example supplies `GCLOUD_PROJECT=demo-gigtrack` and `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080`. Clear conflicting shell settings first. The Node command bypasses `api/.env`. The npm start and dev scripts load only `api/.env` and the process environment, so they need both emulator settings there for reads.
+Both examples select `emulator` mode and `demo-gigtrack`. The API requires `GCLOUD_PROJECT`, loopback Auth at `127.0.0.1:9099` and Firestore at `127.0.0.1:8080`. The browser uses `demo-key` and `http://127.0.0.1:9099` for Auth. The Firestore-only example still works for seeding.
 
 Vite forwards `/api` requests to Express on `127.0.0.1:3000` in development and preview. To change the target, set the same free `PORT` in **both** the Express and Vite terminals before startup (in PowerShell, `$env:PORT = '4101'`). Vite does not read `api/.env`.
 
-Open the Vite URL and select **Artists**, **Events** or **Tickets**. A fresh emulator shows empty lists until you [seed sample records](#seed-sample-records). Try `/artists/missing` for “Record not found.” With data present, select a ticket, follow its event link and then select an artist in the lineup. Each page shows a loading message while waiting and a safe error if the request fails. Stop each process with Ctrl+C.
+Open `/register` on the Vite origin and confirm a disposable password. Registration creates a regular account without verifying email ownership. Sign out and open `/tickets` as a guest. Login at `/login` returns you to the protected page. Reloading in the same tab restores your session. After **Sign out**, Back should show no protected data.
 
-| List page | GET endpoint | Public fields |
+While signed in, select **Artists**, **Events** or **Tickets**. A fresh emulator shows empty lists until you [seed sample records](#seed-sample-records). Try `/artists/missing` for “Record not found.” With data present, select a ticket, follow its event link and then select an artist in the lineup. Each page shows a loading message while waiting and a safe error if the request fails. Stop each process with Ctrl+C.
+
+| List page | GET endpoint | Response fields |
 | --- | --- | --- |
 | `/artists` | `/api/artists` | `id`, `name` |
 | `/events` | `/api/events` | `id`, `name`, `venue`, `type` (concert or festival), `date` (YYYY-MM-DD), `artistIds` (array of strings) |
 | `/tickets` | `/api/tickets` | `id`, `eventId`, `price` (finite number, no assumed currency) |
 
+Send exactly one `Authorization: Bearer <Firebase ID token>` header on all six reads and on `GET /api/auth/admin`. Missing or invalid credentials return 401 (`Unauthorized`) with a Bearer challenge. Verification service failures return 503 (`Authentication unavailable`). Both signed-in roles see the same catalog, including seeded records.
+
 Append `/:id` to either path for details, encoding the document ID once as a URL segment. All scalar fields except price are strings. Successful GETs return HTTP 200 with a JSON array (possibly `[]`) or one object for details. The API takes `id` from the document path.
 
 Read errors have a single JSON field, for example `{"error":"Invalid ID"}` (400). A missing requested record returns 404 (`Record not found`). Invalid data, broken references, configuration or storage failures and the 10-second deadline return 500 (`Read failed`). Health remains available.
+
+## Verify administrator access locally
+
+A regular user visiting `/admin` reaches `/access-denied`. The read-only API check returns 403 (`Forbidden`) for a regular user and 200 with `{"admin":true}` for an administrator.
+
+For a local demonstration, open the browser Network panel before registering a synthetic account. Note only the `localId` (Firebase UID) from the Auth emulator sign-up response. Never copy or share the full response, which contains tokens. A trusted operator can grant access from the repository root.
+
+```powershell
+$uid = Read-Host 'Disposable account localId'
+node --env-file=api/.env api/scripts/admin-role.js grant --uid $uid --project demo-gigtrack
+```
+
+Sign out and back in, then open **Admin** to check server confirmation. To remove the role, use the same terminal.
+
+```powershell
+node --env-file=api/.env api/scripts/admin-role.js revoke --uid $uid --project demo-gigtrack
+```
+
+Sign out and back in again to verify denial. The script preserves unrelated claims. Serialize changes for each UID because Firebase replaces the entire claim map. **Previously issued tokens can retain access until expiry**, even after sign-out or role removal.
 
 ## Seed sample records
 
@@ -118,37 +148,23 @@ To save a local setting, copy `api/.env.example` to `api/.env` if you do not alr
 
 Use only ASCII digits representing a value from 1 through 65535. An empty or invalid value stops startup before the server or watcher starts. If you see `PORT must be an integer from 1 to 65535`, check the shell setting first, then the local file.
 
-## Verify Firestore locally
+## Verify Auth and Firestore locally
 
-These checks run separately from offline tests. The default web suite skips the live UI test. Use a disposable emulator with no cloud credentials and keep real credentials outside the repository.
+Stop manual services first. Use a disposable checkout with both packages installed, no local overrides or cloud credentials, and empty emulators. Follow the [PowerShell setup, port checks and serial test loop](work/done/authentication/test-report.md#reproduction-and-manual-demonstration). Run each suite on fresh Auth and Firestore instances. Stop on port reassignment, missing rules or a nonzero exit.
 
-1. Install both packages as above, including development and optional dependencies. Use Java 21+ and Firebase CLI 14.14.0. Stop the manual emulator to free port 8080.
-2. For the Admin and rules scripts, copy `api/.env.firestore.example` to `api/.env.firestore` only if the local file is absent. The HTTP and UI scripts inherit the emulator settings from the Firebase CLI. Clear conflicting shell variables first. Use only `GCLOUD_PROJECT=demo-gigtrack` and `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080`.
-3. From the repository root, run the following command. The CLI loads `firestore.rules` through `firebase.json` and stops the emulator after the checks. Treat any warning about missing rules as a failure.
+- `read-api` and `read-ui` exercise protected HTTP reads and mounted Vue navigation. The live web checks skipped by default must run here and in seeded browsing.
+- `seed full`, `seed recovery` and `seed browse` cover duplicate prevention, conflicts, interrupted writes and relationships.
+- `auth` checks token verification, spoofed roles, grants, revocation and token renewal.
+- `firestore-rules` checks 40 denials across anonymous, simulated signed-in, real regular and real admin clients at two path depths. The Admin smoke check reads a missing document independently of client rules.
 
-```sh
-firebase emulators:exec --config firebase.json --only firestore --project demo-gigtrack "npm --prefix api run check:firestore && npm --prefix api run test:rules && node --test api/integration/read-api.js && node api/integration/read-ui.js"
-```
+## Cloud configuration (unverified)
 
-Expect `Local Firestore read succeeded` after the Admin SDK reads one missing document without writing. The rules suite creates temporary fixtures and checks that anonymous and simulated signed-in clients receive `permission-denied` for get, list, create, update and delete at both top-level and nested paths. All 20 denials must pass.
+Cloud operations require explicit student authorization, including console, IAM, billing, deployment and smoke checks. No cloud seeding. For an approved project, prefer Spark where supported, enable Email/Password, check authorized domains and use HTTPS. Create production-mode Firestore in the student-selected location with deny-all client rules.
 
-The HTTP and mounted Vue suites run serially against real Express listeners. They require empty `artists`, `events` and `tickets` collections. Each creates temporary records and verifies deletion of only its own records, tickets first, then events and artists, even after a test callback fails. Confirm the opt-in UI test passes without a skip.
-
-With the emulator stopped, running `npm --prefix api run check:firestore` and `npm --prefix api run test:rules` separately should produce nonzero exits. The Admin check has a 10-second timeout and the rules suite has a 60-second timeout, plus process startup time. Neither falls back to cloud storage.
-
-To verify seeding, run these scenarios separately so each starts with an empty disposable emulator. They check the default dataset, duplicate-free reruns and conflicts, recovery after an interrupted write, and browsing through Express and mounted Vue.
-
-```sh
-firebase emulators:exec --config firebase.json --only firestore --project demo-gigtrack "node api/integration/seed.js full"
-firebase emulators:exec --config firebase.json --only firestore --project demo-gigtrack "node api/integration/seed.js recovery"
-firebase emulators:exec --config firebase.json --only firestore --project demo-gigtrack "node api/integration/seed.js browse"
-```
-
-The Admin SDK bypasses Firestore Security Rules. Future API operations must verify identity and ownership. Cloud access would require Application Default Credentials and IAM permissions, which the emulator cannot verify.
+Remove emulator variables and project aliases. Set `FIREBASE_MODE` and `VITE_FIREBASE_MODE` to `cloud` and both `FIREBASE_PROJECT_ID` and `VITE_FIREBASE_PROJECT_ID` to the same real project ID. Match `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_APP_ID` and `VITE_FIREBASE_AUTH_DOMAIN` (`<project-id>.firebaseapp.com`) to that project's web app. Vite embeds these public values in the bundle. Keep Application Default Credentials on the backend outside source control. Cloud role changes require separate approval of the project, UID and operation and matching `--project` and `--confirm-cloud` values.
 
 ## Planned Features
 
-- User registration and authentication
 - Artist management
 - Concert and festival management
 - Ticket management
@@ -157,7 +173,7 @@ The Admin SDK bypasses Firestore Security Rules. Future API operations must veri
 
 ## Technology Stack
 
-The API uses Node.js, Express 5 and the Firebase Admin SDK for local Firestore access. The web client uses Vue 3, Vite, Vue Router for navigation and Pinia for shared theme state. Firebase Authentication is planned.
+The API uses Node.js, Express 5 and the Firebase Admin SDK for ID token verification and Firestore access. The web client uses Vue 3, Vite, Vue Router for navigation and Pinia for theme and session state. The Firebase web SDK handles authentication.
 
 Task 2.a started with a manual Vite setup. After Task 4, GigTrack migrated to an official `create-vue@3.20261210.1` JavaScript scaffold with Vue Router, Pinia and Vitest. The [migration record](work/done/vue-scaffold-compliance/scaffold.md) documents the generator command, file comparisons and verification. The generator requires Node.js `^22.18.0` or `>=24.12.0`. You can run the checked-in client without generating a project.
 

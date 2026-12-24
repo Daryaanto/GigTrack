@@ -38,10 +38,17 @@
 - `seed-data` — `api/scripts/seed-store.js` compares complete documents before writing and creates only missing records in parent-first batches of up to 500 so existing data is preserved. Batches commit independently and an identical rerun reconciles partial progress.
 - `seed-data` — `api/integration/seed.js` verifies written records, recovery and ticket-to-event-to-artist navigation with separate disposable emulator runs. See the [seed-data test report](../work/done/seed-data/test-report.md).
 
+- `authentication` — `config.js` validates explicit emulator or cloud settings before startup. `firebase-admin.js` lazily shares one Admin app for Auth and Firestore so both use the same project and health stays independent of service availability.
+- `authentication` — `authentication.js` verifies one Bearer ID token before catalog reads and retains only UID and strict boolean admin status. Both roles share the existing schema, including seed records, without owner fields.
+- `authentication` — `authorization.js` gates `GET /api/auth/admin` on the verified claim because client navigation and request-supplied roles cannot establish privilege. Direct Firestore access remains denied even to administrators.
+- `authentication` — The operator CLI merges claims by UID to preserve other privileges. Serialize updates per UID. Standard token verification avoids a revocation lookup, so old claims can remain valid until expiry.
+- `authentication` — The browser uses Firebase Auth only. SDK session persistence survives same-tab reloads and a single Pinia token observer keeps identity and role state current without app-managed token storage.
+- `authentication` — Vue guards wait for session resolution and limit login returns to internal protected routes. The admin view requests server confirmation before displaying success.
+- `authentication` — `web/src/api.js` sends tokens only to approved same-origin paths and rejects redirects to prevent leakage. Session changes invalidate pending reads and clear protected views to prevent stale data crossing accounts.
+
 ## Planned decisions
 
-- Centralize validation and authorization in the Express API to prevent direct browser writes.
+- Require administrator authorization and centralized input validation in Express for catalog writes.
 - Enforce `artistIds` and `eventId` relationships on future writes to prevent dangling references.
-- Planned Firebase Authentication: managed identity rather than custom password storage.
-- Scope documents to owners and verify identity and ownership in Express. Cloud Admin access will require Application Default Credentials and IAM permissions.
-- Planned deletion restrictions for referenced documents rather than cascading deletion; verify implementation during CRUD task.
+- Restrict deletion of referenced records to preserve relationships. Verify during CRUD work.
+- Consider verified UID ownership for future personal data such as favorites, saved events and My Tickets.

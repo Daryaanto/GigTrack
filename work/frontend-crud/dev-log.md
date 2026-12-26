@@ -2,7 +2,7 @@
 task: frontend-crud
 artifact: dev-log
 plan_version: 1
-round: 1
+round: 2
 status: done
 ---
 
@@ -76,6 +76,20 @@ Plan 6fc3d3e approved in 4880fa8.
 - Review focus: recheck the record at confirmation, keep conflicted details visible and ignore late completions after navigation.
 - Budget: 83 changed production lines in two files, no dependencies. The integration runner and test are test infrastructure.
 
+## Increment 7: Round 2, F1
+
+- Commit: `aef27f8` Refresh pristine edit forms after pending catalog updates
+- `web/src/views/CatalogFormView.vue` clears the pristine baseline and draft during reload so the next successful read initializes both together.
+- `web/test/CatalogForms.test.js` extends T4 with a delayed PATCH, reopen, stale GET, fresh GET and next diff, plus dirty draft preservation.
+- Review focus: never enable pre-write values while the new GET is pending. No scope deviation or dependencies. Five production lines in one file.
+
+## Increment 8: Round 2, F2
+
+- Commit: `fae097f` Keep deletion feedback associated with the confirmed catalog record
+- `web/src/views/ReadView.vue` binds pending feedback to the confirmed resource and ID. Other details hide Delete while the shared write lock is held.
+- `web/test/ReadView.test.js` extends T6 to render a second detail before the original DELETE settles, check that only one DELETE was sent and verify navigation and controls after refetch.
+- Review focus: switching records must not transfer deletion status or redirect the new detail. Eight changed production lines in one file, no dependencies or scope deviations.
+
 ## Commands
 
 | Command | Result |
@@ -83,6 +97,8 @@ Plan 6fc3d3e approved in 4880fa8.
 | Step 1: `node --test` in api | First sandbox run 80 passed, 1 failed, 1 skipped, failure detail unavailable. Isolated rerun 81 passed, 1 skipped. |
 | Step 1: Vitest run and Vite build in web | 78 passed, 1 skipped, build passed. Node 22.18.0, direct CLI entry points after npm path permission error. |
 | Lint | No configured script |
+| F1: focused Vitest, then full web, build and API | Reproduced before correction. Afterward web 142 passed, 1 skipped. Build passed. API 81 passed, 1 skipped. |
+| F2: focused Vitest, then full web, build and API | The second artist incorrectly displayed Deleting before the fix. Afterward web 142 passed, 1 skipped. Build passed. API 81 passed, 1 skipped. |
 | Step 5: Node API tests, Vitest and Vite build | API 81 passed, 1 skipped. Web 128 passed, 1 skipped. Build passed. |
 | Step 4: Node API tests, Vitest and Vite build | API 81 passed, 1 skipped. Web initially 111 passed, 3 failed, 1 skipped. Attached the mounted host to the jsdom document for native submission. Rerun 114 passed, 1 skipped. Builds passed. |
 | Step 3: Node API tests, Vitest and Vite build | API 81 passed, 1 skipped. Web initially 101 passed, then 102 passed with an additional refresh test, 1 skipped. Both builds passed. |
@@ -99,4 +115,4 @@ Use an isolated copy without local overrides. Development used Node 22.18.0, ins
 
 Default suites skip the offline seed deadline and mounted read integration respectively. The mounted integration ran separately against demo-gigtrack with loopback Auth and Firestore. Full regression verification belongs to Task Testing after independent review. No browser or real cloud verification was performed in Development.
 
-Next: commit this log and tech-debt.md together, then start independent code review on the clean branch.
+Review round 1 committed in `dd26827` requested F1 and F2. Both corrections are committed separately. Next is independent code review round 2 after the student commits this log.

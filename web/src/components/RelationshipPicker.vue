@@ -1,10 +1,10 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 
-const props = defineProps({ options: Object, multiple: Boolean, events: Boolean })
+const props = defineProps({ options: Object, multiple: Boolean, events: Boolean, error: String })
 const entity = props.events ? 'event' : 'artist'
 const ids = defineModel({ type: Array, required: true })
-defineEmits(['retry'])
+const emit = defineEmits(['retry', 'touch'])
 const search = ref('')
 const candidate = ref('')
 
@@ -42,14 +42,23 @@ watch(matches, rows => {
 function select(event) {
   const id = event.target.value
   if (props.multiple) candidate.value = id
-  else ids.value = id ? [id] : []
+  else {
+    ids.value = id ? [id] : []
+    emit('touch')
+  }
 }
 
 function add() {
   if (!candidate.value || !matches.value.some(([id]) => id === candidate.value)) return
   ids.value = [...ids.value, candidate.value]
+  emit('touch')
   candidate.value = ''
   search.value = ''
+}
+
+function remove(index) {
+  ids.value = ids.value.filter((_, i) => i !== index)
+  emit('touch')
 }
 </script>
 
@@ -65,20 +74,23 @@ function add() {
     <label for="relationship-search">Search {{ entity }}s</label>
     <input id="relationship-search" v-model="search" type="search" @keydown.enter.prevent>
     <label for="relationship">{{ events ? 'Event' : 'Artist' }}</label>
-    <select id="relationship" :value="current || ''" :required="!multiple" @change="select">
+    <select id="relationship" :value="current || ''" :required="!multiple" @change="select"
+      :aria-invalid="!!error" :aria-describedby="error ? 'relationship-error' : undefined"
+      @blur="!multiple && emit('touch')">
       <option value="">Choose an {{ entity }}</option>
       <option v-if="!multiple && current && !matches.some(([id]) => id === current)" :value="current">
         {{ labels.get(current) || 'Unavailable ' + entity }}
       </option>
       <option v-for="[id, label] in matches" :key="id" :value="id">{{ label }}</option>
     </select>
+    <p v-if="error" id="relationship-error" class="field-error">{{ error }}</p>
     <p v-if="!matches.length" role="status">No matching {{ entity }}s available.</p>
     <button v-if="multiple" type="button" :disabled="!candidate" @click="add">Add artist</button>
     <ul v-if="multiple && ids.length" aria-label="Selected artists">
       <li v-for="(id, index) in ids" :key="index">
         {{ labels.get(id) || 'Unavailable artist' }}
         <button type="button" :aria-label="'Remove ' + (labels.get(id) || 'unavailable artist')"
-          @click="ids = ids.filter((_, i) => i !== index)">Remove</button>
+          @click="remove(index)">Remove</button>
       </li>
     </ul>
   </template>

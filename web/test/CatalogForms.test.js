@@ -26,6 +26,7 @@ async function mount(path, admin = true) {
   const request = vi.fn(async (url, options) => {
     if (options.method) return writes(url, options)
     if (url.endsWith('/missing')) return new Response(null, { status: 404 })
+    if (url.endsWith('/another')) return Response.json({ ...artist, id: 'another' })
     return Response.json(url.endsWith('/artists') ? [artist] : artist)
   })
   vi.stubGlobal('fetch', request)
@@ -221,4 +222,29 @@ test('a late save refreshes catalog data without redirecting a remounted form', 
   await vi.waitFor(() => expect(catalog.pending).toBe(false))
   expect(find('input').value).toBe('')
   expect(router.currentRoute.value.path).toBe('/artists/actions/new')
+})
+
+test('name validation begins on blur and resets between records and modes', async () => {
+  const { find, fill, router, submit, writes } = await mount('/artists/actions/new')
+  fill('  ')
+  await nextTick()
+  expect(find('.field-error')).toBeNull()
+  find('input').dispatchEvent(new Event('blur'))
+  await nextTick()
+  expect(find('#name-error').textContent).toMatch(/spaces/)
+  expect(find('input').getAttribute('aria-describedby')).toBe('name-error')
+  fill('Band')
+  await nextTick()
+  expect(find('#name-error')).toBeNull()
+  for (const path of ['/artists/seed/edit', '/artists/another/edit', '/artists/actions/new']) {
+    fill('')
+    submit()
+    await nextTick()
+    expect(find('[role=alert]')).toBeTruthy()
+    await router.push(path)
+    await vi.waitFor(() => expect(find('input')).toBeTruthy())
+    expect(find('.field-error')).toBeNull()
+    expect(find('[role=alert]')).toBeNull()
+  }
+  expect(writes).not.toHaveBeenCalled()
 })

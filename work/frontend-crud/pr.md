@@ -4,7 +4,7 @@ artifact: pr
 branch: frontend-crud
 base: main
 updated_commit: none
-pr: not created
+pr: https://github.com/Daryaanto/GigTrack/pull/12
 ---
 
 # Add administrator forms and CRUD to the GigTrack catalog

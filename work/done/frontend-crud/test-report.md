@@ -30,7 +30,7 @@ Clean npm ci installed 306 API and 220 web packages using the lockfiles, --prefe
 | T7 | ReadIntegration.test.js via read-ui.js | One conditional mounted jsdom test passed through real Express and disposable Auth and Firestore. Three 201s, three 200 PATCHes, two 409s, three 204s and independent 404 reads after removal. |
 | T8 | Remaining regression suites | App 6, AuthStore 9 and FirebaseAuth 4 passed. API, build and emulator results below. |
 
-Run offline T12 with GIGTRACK_SEED_OFFLINE=1 and port 8080 free using `node --test --test-name-pattern=T12 api/test/seed.test.js`. One passed. Clear that flag before emulators. Use the [Task 6 demo exports](../done/authentication/test-report.md#reproduction-and-manual-demonstration) and [Task 7 serial commands](../done/api-validation-crud/pr.md#how-to-test). Each row below ran separately with Firebase CLI emulators:exec --only auth,firestore --project demo-gigtrack and the indicated Node entry point. Counts include nested Node subtests where reported.
+Run offline T12 with GIGTRACK_SEED_OFFLINE=1 and port 8080 free using `node --test --test-name-pattern=T12 api/test/seed.test.js`. One passed. Clear that flag before emulators. Use the [Task 6 demo exports](../authentication/test-report.md#reproduction-and-manual-demonstration) and [Task 7 serial commands](../api-validation-crud/pr.md#how-to-test). Each row below ran separately with Firebase CLI emulators:exec --only auth,firestore --project demo-gigtrack and the indicated Node entry point. Counts include nested Node subtests where reported.
 
 | Entry point under api | Result |
 | --- | --- |

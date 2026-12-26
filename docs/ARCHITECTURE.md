@@ -55,6 +55,15 @@
 - `api-validation-crud` — Contention can trigger retries or failure, and disabled indexes can block deletion checks. Emulator races do not establish cloud timing or IAM. External Admin writes bypass this coordination. Writes omit the GET timeout because a timed-out commit could still succeed.
 - `api-validation-crud` — The separate `seed-cloud.js` keeps the emulator guard intact and reuses deterministic validated Faker data. Cloud-only configuration, read-only preview, explicit project confirmation for writes and create-only batches protect existing data. The CLI closes Admin resources on exit. Independent batches allow partial completion, so serialize maintenance and reconcile with identical options.
 
+- `frontend-crud` — `router.js` generates guarded `/actions/new` and `/:id/edit` routes under each collection. Dedicated pages support direct links and browser history without dialog focus management. The extra path segment keeps a literal ID of `new` reachable.
+- `frontend-crud` — `App.vue` keys editors by session, route name and record. During same-account claim refresh it hides the controls while retaining the draft. Account changes and confirmed privilege loss discard the editor. Express remains authoritative.
+- `frontend-crud` — `CatalogFormView.vue` owns the draft and original values locally so unsaved edits cannot leak into shared reads. `catalogForm.js` checks required values and builds a changed-fields-only PATCH. Reloading a pristine edit refreshes both values together while preserving dirty drafts.
+- `frontend-crud` — `EventFields.vue` and `TicketFields.vue` share a searchable native `RelationshipPicker.vue`. Filtering complete parent lists in memory avoids new endpoints and dependencies at the current catalog size. The server validates references again at write time.
+- `frontend-crud` — `api.js` uses current Firebase tokens and fixed same-origin paths for JSON POST and PATCH and bodyless DELETE. The client never retries an uncertain write automatically because the server may already have committed it.
+- `frontend-crud` — The per-app Pinia store in `stores/catalog.js` serializes writes and increments a revision on success. `useRead.js` refetches active lists, details and choices and ignores superseded replies. Extra GETs avoid maintaining parallel optimistic caches.
+- `frontend-crud` — `useMutation.js` checks the originating route and session before navigation or feedback. A dispatched write can still invalidate reads after navigation. `ReadView.vue` ties pending deletion to the confirmed collection and ID so another detail never inherits its status.
+- `frontend-crud` — `DeleteRecord.vue` uses inline confirmation with initial focus on Cancel and focus restoration on dismissal. A 409 keeps the detail visible for explicit dependency changes. Form spacing lets keyboard and pointer users scroll actions above the fixed Auth emulator warning.
+
 ## Planned decisions
 
 - Consider verified UID ownership for future personal data such as favorites, saved events and My Tickets.

@@ -1,18 +1,18 @@
 ---
 task: frontend-crud
 artifact: test-report
-round: 1
-tested_commit: 4d91c2e
-verdict: fail
+round: 2
+tested_commit: b331349
+verdict: pass
 ---
 
-# Test report: Entity Forms & Frontend CRUD, round 1
+# Test report: Entity Forms & Frontend CRUD, round 2
 
 ## Environment
 
 - Windows NT 10.0.26300, Node 22.18.0, npm 10.9.0, Vitest 5.1.2, Vite 8.4.5, Firebase CLI 14.14.0, Java 24, Firestore emulator 1.19.8. No lint script.
-- Review round 2 approved `6efafb9`. The diff from there to `4d91c2e` outside work was empty. F1 and F2 have mounted regression coverage in T4 and T6.
-- Used disposable copies of the API, web and rules inputs. Excluded local environment files and cleared Google, Firebase, GCLOUD, Vite and GigTrack overrides. Default tests and build used clean installations. Emulator runs used a separate synchronized source copy with installed dependencies and an isolated CLI configuration.
+- Review round 3 approved `a03cf76`. The diff from there to `b331349` outside work was empty. T4 and T6 cover F1 and F2. E4 verifies F3 after `df40ba4`.
+- Ran the entire second round in a fresh copy of the tracked API, web and rules inputs. Excluded local environment files and cleared Google, Firebase, GCLOUD, Vite and GigTrack overrides. The default tests, build and emulator runs used the same clean installations and isolated CLI configuration.
 - Only demo-gigtrack, Auth 127.0.0.1:9099 and Firestore 127.0.0.1:8080. Checked free emulator ports between serial runs. Temporary accounts and records were confined to disposable emulators. No cloud project, real credentials or cloud seed operations were used.
 
 ## Automated tests
@@ -54,7 +54,7 @@ Run offline T12 with GIGTRACK_SEED_OFFLINE=1 and port 8080 free using `node --te
 | R3 Valid events, concert and festival lineups and transitions | T5, E1, E2 | pass |
 | R4 Existing event and positive numeric ticket prices | T5, T7, E2 | pass |
 | R5 Search, distinguishing labels, lookup and replacement states | T5, E2 | pass |
-| R6 Accessible controls, responsive themes and feedback | T4–T6, E2, E3, E4 | fail (F3) |
+| R6 Accessible controls, responsive themes and feedback | T4–T6, E2, E3, E4 | pass |
 | R7 Admin-only visibility and navigation | T3, T6, T7, E2 | pass |
 | R8 Direct routes, history, refresh and missing records | T3, T4, T8, E2, E3 | pass |
 | R9 Authenticated POST, partial PATCH and empty DELETE | T1, T4–T8 | pass |
@@ -72,19 +72,21 @@ Temporary scripts ran against separate empty demo emulator sessions. Browser exp
 | --- | --- | --- | --- | --- |
 | E1 | Send an anonymous malformed write and a spoofed regular-user write. As emulator admin create five artists, a leap-day festival and a ticket. Submit duplicate IDs, type-only conversion and a missing event. Attempt parent deletion, convert to a one-artist concert and clean up. | 401 and 403 before writes, three 400s without changes, two 409s, valid merged PATCH, child-first 204s then 404s. | All assertions passed including unchanged records and preserved omitted fields. | pass |
 | E2 | Open protected form as guest, sign in as User, then sign out and use an emulator admin. Create and edit a linked artist, concert and ticket. Test blank name, festival switch, back/forward, venue search, zero and decimal price. | Safe redirect and denied User, no Add for User, validation blocks invalid submissions, valid saves show details. | Passed through the browser UI. Tested 1280 and 360 CSS pixel widths and both themes with horizontal overflow checks. | pass |
-| E3 | Directly reopen and reload all three edit forms at 360px, change theme, cancel, open Delete and press Escape, try missing edits, confirm parent conflicts, then delete ticket, event and artist. | Keyboard cancellation, focus returns to Delete, missing records are reported, conflicts preserve details and successful deletes return to empty lists. | All passed. Firestore emulator queries confirmed each collection empty after cleanup. | pass |
-| E4 | At 360 × 800 in Chromium with the Auth emulator warning visible, open an event edit, scroll Cancel into view, and test the center and upper edge. | The center should activate Cancel and the full action should remain reachable. | The center hit the Firebase warning. Only 15 of 37 sampled pixels along the vertical centerline hit Cancel, compared with 37 for artist and ticket edits. A click five pixels below the top worked. | fail |
+| E3 | Directly load all three edit forms, cancel, open Delete and press Escape, try missing edits, confirm parent conflicts, then delete ticket, event and artist. | Focus returns to Delete, missing records are reported, conflicts preserve details and successful deletes return to empty lists. | All passed. Firestore emulator queries confirmed each collection empty after cleanup. | pass |
+| E4 | Open each linked edit form at 360 × 800 and 1280 × 800 in light and dark themes. Keep the Firebase warning visible. Scroll to the bottom, compare button and warning bounds, hit-test and click each button center. | Both buttons clear the warning. Save reports no changes on an untouched record and Cancel returns to detail. | All 12 combinations passed both center clicks, including the original dark event edit at 360 × 800. | pass |
 
-## Failures and reruns
+## Previous issues and verification
+
+Round 2 had no test failures. The observations below are from round 1, recorded in `efb553e`.
 
 - Initial clean install attempts hit Windows cache permissions and an undefined shell during npm lifecycle scripts. An explicit ComSpec and npm script shell of `C:\Windows\System32\cmd.exe` with cache access resolved installation. No project changes were required.
-- The first browser driver timed out waiting for a redirect URL pattern. Matching the login pathname confirmed the redirect. Later pointer automation timed out during mobile interaction, including while waiting for the event Cancel button. A full keyboard run passed with explicit focus and Enter. A separate pointer run confirmed the cause with document.elementFromPoint. Clicking the upper edge completed all three cancellation flows and the remaining browser checks, including child-first cleanup. The successful edge clicks do not resolve F3.
+- The first browser driver timed out waiting for a redirect URL pattern. Matching the login pathname confirmed the redirect. Keyboard checks passed, but the emulator warning intercepted the center click on the event Cancel button. Only 15 of 37 sampled vertical pixels reached it before the fix.
 
 | ID | Description | Steps to reproduce | Severity |
 | --- | --- | --- | --- |
-| F3 | Firebase Auth's fixed emulator warning overlaps the event form action row on narrow screens (R6). | Use a 360 × 800 viewport, sign in as an emulator administrator, open a linked concert edit, switch to dark theme, scroll to the bottom and click the center of Cancel. The warning intercepts the click. | Major |
+| F3 | Resolved in `df40ba4`. The event action row overlapped the fixed emulator warning (R6). | In a 360 × 800 viewport, sign in as an emulator administrator, open a concert edit, switch to dark theme, scroll to the bottom and click the center of Cancel. E4 confirmed the fix. | Major, resolved |
 
-Reserve sufficient bottom space for the action row to scroll clear of the warning without hiding it. Retest center clicks on both Save and Cancel with all three forms, at narrow and desktop widths and in both themes.
+The correction reserves 4rem for the current Firebase warning. Recheck E4 if the SDK changes its warning class, placement or height.
 
 ## Known issues to record
 
@@ -95,4 +97,4 @@ Reserve sufficient bottom space for the action row to scroll clear of the warnin
 
 ## Decision
 
-Fail round 1 on R6. Return to task-development for F3, then repeat independent review and Task Testing. No GitOps, roadmap updates or archival.
+Pass round 2. All 14 acceptance criteria verified. The emulator sessions shut down and the checked ports were free. Ready for student GUI verification. Stop before GitOps, roadmap updates and archival.

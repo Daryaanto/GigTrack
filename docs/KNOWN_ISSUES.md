@@ -3,6 +3,9 @@ Browser checks verified empty lists, missing details and loading and error state
 
 ## Open
 
+- `KI-api-validation-crud-1` (low) — Two Windows configuration tests timed out while starting Node child processes for port parsing and an absent environment file. An [unchanged rerun](../work/done/api-validation-crud/test-report.md#automated-tests) passed all 81 enabled API tests. Capture process timings if this recurs on slower Windows runs.
+- `KI-api-validation-crud-2` (low) — Inherited `FIREBASE_EMULATORS_PATH` can prevent cloud startup. See [TD-api-validation-crud-1](TECH_DEBT.md#open) for the shell-only workaround and regression criteria.
+
 - `KI-seed-data-1` (low) — The seed-data clean installs reproduced the `uuid` and `whatwg-encoding` deprecation warnings tracked as `KI-firestore-setup-1` and `KI-vue-foundation-1`. Installation and tests passed. See the [seed-data test report](../work/done/seed-data/test-report.md#known-issues-to-record).
 
 - `KI-vue-scaffold-compliance-1` (low) — Some transitive web dependencies require Node.js 22.18.0 or later within 22.x. The clean install, tests and build passed on 22.12.0 with engine warnings before and after migration. Use 22.18.0 or later within 22.x to avoid these warnings.

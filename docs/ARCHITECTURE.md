@@ -46,9 +46,15 @@
 - `authentication` — Vue guards wait for session resolution and limit login returns to internal protected routes. The admin view requests server confirmation before displaying success.
 - `authentication` — `web/src/api.js` sends tokens only to approved same-origin paths and rejects redirects to prevent leakage. Session changes invalidate pending reads and clear protected views to prevent stale data crossing accounts.
 
+- `api-validation-crud` — `write-router.js` reuses token verification and strict boolean admin authorization before decoding or parsing all nine writes. This protects the shared catalog regardless of origin without ownership fields or migration.
+- `api-validation-crud` — Route-local JSON parsing caps input at 1 MiB. Controlled failures use the existing single `error` field and unexpected storage errors return a fixed 500 message to keep SDK details private.
+- `api-validation-crud` — `catalog-validation.js` reuses ID and date checks with field allowlists to avoid a new schema dependency. PATCH preserves omitted fields unlike PUT replacement, so the transaction must validate the merged record, including lineup size and uniqueness.
+- `api-validation-crud` — `write-records.js` allocates a Firestore ID once outside transaction retries to keep the path stable. POST (201) and PATCH (200) return the committed GET-shaped projection without a second read that could race another edit. DELETE returns empty 204.
+- `api-validation-crud` — Transactions read the target for changes and deletions, and verify resulting parents through the artist level before creating or updating dependents. Reading the same parent that a competing deletion writes closes the race left by separate prechecks or blind batches.
+- `api-validation-crud` — Restrict deletion with 409 to avoid cascaded loss or orphaned records. Operators must unlink dependents first. Default single-field indexes support `events.artistIds array-contains` and `tickets.eventId ==` queries limited to one match. Tickets have no dependents.
+- `api-validation-crud` — Contention can trigger retries or failure, and disabled indexes can block deletion checks. Emulator races do not establish cloud timing or IAM. External Admin writes bypass this coordination. Writes omit the GET timeout because a timed-out commit could still succeed.
+- `api-validation-crud` — The separate `seed-cloud.js` keeps the emulator guard intact and reuses deterministic validated Faker data. Cloud-only configuration, read-only preview, explicit project confirmation for writes and create-only batches protect existing data. The CLI closes Admin resources on exit. Independent batches allow partial completion, so serialize maintenance and reconcile with identical options.
+
 ## Planned decisions
 
-- Require administrator authorization and centralized input validation in Express for catalog writes.
-- Enforce `artistIds` and `eventId` relationships on future writes to prevent dangling references.
-- Restrict deletion of referenced records to preserve relationships. Verify during CRUD work.
 - Consider verified UID ownership for future personal data such as favorites, saved events and My Tickets.

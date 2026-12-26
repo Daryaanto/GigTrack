@@ -1,6 +1,7 @@
 import express from 'express'
 import { logRequest } from './request-logging.js'
 import { createReadRouter } from './read-router.js'
+import { createWriteRouter } from './write-router.js'
 import { createAuthentication } from './authentication.js'
 import { requireAdmin } from './authorization.js'
 
@@ -18,5 +19,6 @@ app.get('/api/auth/admin', authenticate, requireAdmin, (req, res) => {
 })
 
 app.use(createReadRouter(authenticate))
+app.use(createWriteRouter(authenticate))
 
 export default app

@@ -1,6 +1,6 @@
 # GigTrack
 
-GigTrack lets you browse artists, concerts, festivals and tickets in a local Firestore emulator. Follow a ticket to its event and an event to its artists. **Use synthetic data only.** Register with email and password to browse the shared catalog. Administrators can also verify their role at `/admin`. The API has no write endpoints, and Firestore rules deny direct client access.
+Register with email and password to browse the shared catalog. Follow a ticket to its event and an event to its artists. Administrators can verify their role at `/admin` and [edit the catalog through Express](#edit-the-catalog-through-express). The web client supports browsing only. Firestore rules deny direct client access. **Use synthetic data only.**
 
 ## Run the web client locally
 
@@ -102,6 +102,30 @@ node --env-file=api/.env api/scripts/admin-role.js revoke --uid $uid --project d
 
 Sign out and back in again to verify denial. The script preserves unrelated claims. Serialize changes for each UID because Firebase replaces the entire claim map. **Previously issued tokens can retain access until expiry**, even after sign-out or role removal.
 
+## Edit the catalog through Express
+
+Send one `Authorization: Bearer <Firebase ID token>` header. The API verifies the token and checks for the boolean claim `admin: true` before decoding IDs or parsing bodies. The same rules apply to seeded, manually created and API records. Use `artists`, `events` or `tickets` for `{collection}`.
+
+| Request | Input | Success |
+| --- | --- | --- |
+| `POST /api/{collection}` | All fields below | 201 with the complete record and Firestore-generated ID |
+| `PATCH /api/{collection}/:id` | One or more fields below | 200 with the complete updated record, preserving omitted fields |
+| `DELETE /api/{collection}/:id` | No body or transfer encoding | 204 with no body |
+
+For POST and PATCH send an `application/json` object up to 1 MiB. Extra fields, including `id`, `ownerId` and `admin`, are rejected. For example, POST these objects in order, substituting the IDs returned by previous requests.
+
+| Collection | Example body |
+| --- | --- |
+| Artists | `{"name":"Sky Trio"}` |
+| Events | `{"name":"Evening set","venue":"Hall A","type":"concert","date":"2028-02-29","artistIds":["<artist-id>"]}` |
+| Tickets | `{"eventId":"<event-id>","price":25}` |
+
+Names and venues must be nonblank strings. Use a real calendar date in `YYYY-MM-DD`. A concert needs exactly one artist and a festival at least two. All artist IDs must be distinct and reference existing artists. Tickets require an existing event and a finite positive numeric price. Write IDs must be nonblank, valid Unicode of at most 1,500 UTF-8 bytes, without slashes. The values `.`, `..` and IDs matching `^__.*__$` are reserved. Encode path IDs once.
+
+PATCH validates the resulting record. To convert a concert to a festival, send the new type and complete lineup together. For a price change, PATCH the ticket with `{"price":30}` and expect `{"id":"<ticket-id>","eventId":"<event-id>","price":30}`. To clean up temporary records, delete the ticket, event and artist in that order. Reassign or remove dependents first because deletes never cascade.
+
+Errors use one field, for example `{"error":"An event still references this artist"}`. Expect 400 for invalid input or missing references, 401 for missing, expired or invalid credentials, 403 for regular users, 404 for absent update or delete targets, 409 for referenced parents, 500 for unexpected write failures and 503 if token verification is unavailable.
+
 ## Seed sample records
 
 Start the Firestore emulator as described in [Browse local records](#browse-local-records). In another terminal at the repository root, use the example environment file to supply the local project and host. Install the API development dependencies with `npm --prefix api ci` first so Faker is available.
@@ -157,17 +181,35 @@ Stop manual services first. Use a disposable checkout with both packages install
 - `auth` checks token verification, spoofed roles, grants, revocation and token renewal.
 - `firestore-rules` checks 40 denials across anonymous, simulated signed-in, real regular and real admin clients at two path depths. The Admin smoke check reads a missing document independently of client rules.
 
-## Cloud configuration (unverified)
+Use the [complete test commands](work/done/api-validation-crud/pr.md#how-to-test) to include `write-records` (transactions and five races), `write-api` (HTTP permissions and persistence) and the separate offline T12 check. Cloud seed tests use doubles only. See the [test report](work/done/api-validation-crud/test-report.md) for counts and limitations.
 
-Cloud operations require explicit student authorization, including console, IAM, billing, deployment and smoke checks. No cloud seeding. For an approved project, prefer Spark where supported, enable Email/Password, check authorized domains and use HTTPS. Create production-mode Firestore in the student-selected location with deny-all client rules.
+## Cloud configuration
+
+Cloud operations require explicit student authorization, including console, IAM, billing, deployment and smoke checks. For an approved project, prefer Spark where supported, enable Email/Password, check authorized domains and use HTTPS. Create production-mode Firestore in the student-selected location with deny-all client rules.
 
 Remove emulator variables and project aliases. Set `FIREBASE_MODE` and `VITE_FIREBASE_MODE` to `cloud` and both `FIREBASE_PROJECT_ID` and `VITE_FIREBASE_PROJECT_ID` to the same real project ID. Match `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_APP_ID` and `VITE_FIREBASE_AUTH_DOMAIN` (`<project-id>.firebaseapp.com`) to that project's web app. Vite embeds these public values in the bundle. Keep Application Default Credentials on the backend outside source control. Cloud role changes require separate approval of the project, UID and operation and matching `--project` and `--confirm-cloud` values.
 
+### Optional cloud seed maintenance
+
+The existing student project is already populated. **Do not rerun seeding there.** For a separately authorized target only, install API development dependencies and use a private cloud-configured `api/.env` from the repository root. Check inherited settings first because they override the file. If only `FIREBASE_EMULATORS_PATH` is blocking startup, clear it in that shell with `Remove-Item Env:FIREBASE_EMULATORS_PATH -ErrorAction SilentlyContinue`.
+
+The dry run performs real Firestore reads and no writes. Check the printed project, generated counts, missing paths by count and conflicts before considering any write.
+
+```powershell
+node --env-file=api/.env api/scripts/seed-cloud.js --dry-run
+```
+
+Only with separate write approval, pause other catalog writes and replace the placeholder with the independently verified project ID. The CLI requires an exact match.
+
+```powershell
+node --env-file=api/.env api/scripts/seed-cloud.js --confirm-cloud '<approved-project-id>'
+```
+
+Append the same [generator options](#seed-sample-records) to both commands. The CLI validates deterministic data, skips exact matches and stops before writing on any conflict. It creates missing artists, events and tickets in that order, never overwriting or deleting documents. Batches of up to 500 commit independently. After interruption, repeat the dry run with identical options and review the result before resuming. Do not overwrite conflicting records. The emulator seed command remains local only.
+
 ## Planned Features
 
-- Artist management
-- Concert and festival management
-- Ticket management
+- Administrator web forms for artists, events and tickets
 - Event filtering and sorting
 - Dashboard and spending statistics
 

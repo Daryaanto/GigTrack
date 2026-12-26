@@ -19,12 +19,12 @@ const auth = useAuthStore()
 const catalog = useCatalogStore()
 const route = useRoute()
 const notice = ref()
-const { saving, error, run } = useMutation()
+const { saving, error, failureKind, uncertain, clearError, run } = useMutation()
 const deleteTarget = ref(null)
 const deletingHere = computed(() => saving.value && deleteTarget.value?.resource === props.resource &&
   deleteTarget.value.id === props.id)
 watch(() => route.fullPath, path => {
-  error.value = ''
+  clearError()
   notice.value = catalog.takeNotice(path)
 }, { immediate: true })
 const canManage = computed(() => auth.ready && auth.signedIn && auth.admin && !auth.rolePending &&
@@ -58,12 +58,16 @@ async function remove(id) {
     <RouterLink v-if="canManage && id === undefined" :to="{ name: resource + '-new' }">
       Add {{ titles[resource].slice(0, -1) }}
     </RouterLink>
-    <RouterLink v-if="canManage && state.kind === 'detail'" :to="{ name: resource + '-edit', params: { id } }">
+    <RouterLink v-if="canManage && state.kind === 'detail' && failureKind !== 'missing'" :to="{ name: resource + '-edit', params: { id } }">
       Edit {{ titles[resource].slice(0, -1) }}
     </RouterLink>
-    <DeleteRecord v-if="canManage && state.kind === 'detail' && (deletingHere || (!catalog.pending && !saving))"
+    <template v-if="canManage && failureKind === 'missing' && state.kind !== 'missing'">
+      <p role="alert">{{ error }}</p>
+      <RouterLink :to="{ name: resource }">Back to {{ titles[resource] }}</RouterLink>
+    </template>
+    <DeleteRecord v-else-if="canManage && state.kind === 'detail' && (deletingHere || (!catalog.pending && !saving))"
       :key="route.fullPath" :resource="resource" :record="record" :pending="deletingHere" :error="error"
-      @confirm="remove" @clear="error = ''" />
+      :uncertain="uncertain" @confirm="remove" @clear="clearError" />
     <p v-if="state.kind === 'loading'" role="status">Loading…</p>
     <template v-else-if="state.kind === 'missing'">
       <p role="status">Record not found.</p>

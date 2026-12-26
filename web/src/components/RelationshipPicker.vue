@@ -84,6 +84,7 @@ function remove(index) {
       <option v-for="[id, label] in matches" :key="id" :value="id">{{ label }}</option>
     </select>
     <p v-if="error" id="relationship-error" class="field-error">{{ error }}</p>
+    <button v-if="ids.some(id => !labels.has(id))" type="button" @click="emit('retry')">Retry</button>
     <p v-if="!matches.length" role="status">No matching {{ entity }}s available.</p>
     <button v-if="multiple" type="button" :disabled="!candidate" @click="add">Add artist</button>
     <ul v-if="multiple && ids.length" aria-label="Selected artists">

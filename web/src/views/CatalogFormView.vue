@@ -19,7 +19,7 @@ const options = parent ? useRead({ resource: parent }, refresh) : null
 const auth = useAuthStore()
 const catalog = useCatalogStore()
 const router = useRouter()
-const { saving, error, run } = useMutation()
+const { saving, error, failureKind, uncertain, clearError, run } = useMutation()
 const retry = ref(0)
 const draft = ref(editing ? null : editable(resource))
 const form = ref()
@@ -47,7 +47,10 @@ function checkInput(event) {
   if (name === 'price' || name === 'date') badInput.value[name] = validity.badInput
 }
 
-watch(draft, () => { noChanges.value = false }, { deep: true, flush: 'sync' })
+watch(draft, () => {
+  noChanges.value = false
+  if (failureKind.value === 'invalid') clearError()
+}, { deep: true, flush: 'sync' })
 const state = editing ? useRead(props, retry) : null
 let baseline
 
@@ -75,7 +78,7 @@ function cancel() {
 }
 
 async function save() {
-  if (saving.value || catalog.pending || !draft.value) return
+  if (saving.value || catalog.pending || !draft.value || failureKind.value === 'missing') return
   submitted.value = true
   noChanges.value = false
   if (Object.keys(errors.value).length) {
@@ -95,15 +98,15 @@ async function save() {
     : catalog.create(resource, result.body, active)
   const failure = await run(write, record => detail(record.id), title + (editing ? ' updated.' : ' created.'))
   if (failure === 'invalid' && options) refresh.value++
-  if (failure === 'missing') retry.value++
 }
 </script>
 
 <template>
   <section v-if="auth.ready && auth.signedIn && auth.admin && !auth.rolePending">
     <h1>{{ editing ? 'Edit' : 'Add' }} {{ title }}</h1>
-    <template v-if="!draft || state?.kind === 'missing'">
-      <p v-if="state.kind === 'loading'" role="status">Loading {{ title.toLowerCase() }}…</p>
+    <template v-if="!draft || state?.kind === 'missing' || failureKind === 'missing'">
+      <p v-if="failureKind === 'missing'" role="alert">{{ error }}</p>
+      <p v-else-if="state.kind === 'loading'" role="status">Loading {{ title.toLowerCase() }}…</p>
       <p v-else-if="state.kind === 'missing'" role="alert">Record not found.</p>
       <template v-else>
         <p role="alert">{{ state.kind === 'session' ? 'Sign out and sign in again.' : 'Could not load record.' }}</p>
@@ -135,6 +138,10 @@ async function save() {
       </fieldset>
       <p v-if="saving" role="status">Saving…</p>
       <p v-if="error" role="alert">{{ error }}</p>
+      <p v-if="uncertain">
+        <RouterLink :to="{ name: resource }" target="_blank" rel="noopener">Check {{ resource }} in a new tab</RouterLink>.
+        Sign in there if prompted. Keep this tab open to retain your draft.
+      </p>
     </form>
   </section>
 </template>

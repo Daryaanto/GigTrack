@@ -59,7 +59,7 @@ test('rejects invalid write targets and payload shapes before token access', asy
 })
 
 test.each([[400, 'invalid'], [401, 'session'], [403, 'forbidden'], [404, 'missing'],
-  [409, 'conflict'], [500, 'error'], [503, 'error'], [200, 'error']])(
+  [409, 'conflict'], [500, 'service'], [503, 'service'], [200, 'error']])(
   'delete status %i never leaks response text or retries', async (status, kind) => {
     request.mockResolvedValueOnce(new Response('private', { status }))
     expect(await apiWrite(auth, 'artists', remove)).toEqual({ kind })
@@ -71,12 +71,17 @@ test('wrong status, bad projection, target mismatch and uncertain responses fail
   request.mockResolvedValueOnce(Response.json(data))
     .mockResolvedValueOnce(Response.json({ id: 'a' }, { status: 201 }))
     .mockResolvedValueOnce(new Response('private', { status: 201 }))
-    .mockRejectedValueOnce(new Error('private'))
     .mockResolvedValueOnce(Response.json(data))
-  for (const options of [create, create, create, create, { ...create, method: 'PATCH', id: 'b' }]) {
+  for (const options of [create, create, create, { ...create, method: 'PATCH', id: 'b' }]) {
     expect(await apiWrite(auth, 'artists', options)).toEqual({ kind: 'error' })
   }
-  expect(request).toHaveBeenCalledTimes(5)
+  expect(request).toHaveBeenCalledTimes(4)
+})
+
+test('a rejected POST fetch is distinct from an unreadable response and never replayed', async () => {
+  request.mockRejectedValueOnce(new Error('private'))
+  expect(await apiWrite(auth, 'artists', create)).toEqual({ kind: 'network' })
+  expect(request).toHaveBeenCalledOnce()
 })
 
 test('writes require settled admin access before token acquisition and dispatch', async () => {

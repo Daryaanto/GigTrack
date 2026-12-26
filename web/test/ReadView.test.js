@@ -123,18 +123,20 @@ test.each([
   else calls[1].reject(new Error('private'))
   await settle()
   expect(main.querySelector('[role=alert]').textContent).toContain(message)
+  if (status === 500 || !status) expect(main.querySelector('a[href="/tickets"]')).toBeTruthy()
   expect(main.querySelector('dd').textContent).toBe(id)
   expect(main.textContent).not.toContain('deleted')
   expect(calls).toHaveLength(2)
 })
 
-test('404 deletion refreshes the missing detail and offers a list link', async () => {
+test.each([404, 503])('404 deletion offers a list link even when reread returns %i', async status => {
   const { button, calls, main } = await openDelete()
   button('Confirm delete').click()
   await settle()
   calls[1].resolve(response(null, 404))
   await settle()
-  calls[2].resolve(response(null, 404))
+  expect(main.querySelector('a[href="/artists"]')).toBeTruthy()
+  calls[2].resolve(response(null, status))
   await settle()
   expect(main.textContent).toContain('Record not found')
   expect(main.querySelector('a').getAttribute('href')).toBe('/artists')

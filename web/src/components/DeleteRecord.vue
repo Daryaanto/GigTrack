@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue'
 
-const props = defineProps({ resource: String, record: Object, pending: Boolean, error: String })
+const props = defineProps({ resource: String, record: Object, pending: Boolean, error: String, uncertain: Boolean })
 const emit = defineEmits(['confirm', 'clear'])
 const confirming = ref(false)
 const trigger = ref()
@@ -33,6 +33,7 @@ async function toggle(open) {
       <button type="button" class="danger" @click="emit('confirm', record.id)">Confirm delete</button>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
+    <RouterLink v-if="uncertain" :to="{ name: resource }">Check {{ resource }} before retrying</RouterLink>
   </div>
 </template>
 

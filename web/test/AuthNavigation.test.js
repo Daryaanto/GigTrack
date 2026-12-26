@@ -159,6 +159,54 @@ function navigation() {
   return { router, auth, host, mount }
 }
 
+test.each(['artists', 'events', 'tickets'].flatMap(resource =>
+  ['/' + resource + '/actions/new', '/' + resource + '/new/edit']))(
+  'protects direct form navigation to %s', async path => {
+  const { router, mount, host } = navigation()
+  await router.push(path)
+  expect(router.currentRoute.value.name).toBe('login')
+  expect(router.currentRoute.value.query.redirect).toBe(path)
+  mount()
+  const [client, observe] = sdk.onIdTokenChanged.mock.calls[0]
+  client.currentUser = { uid: 'reader' }
+  await observe(client.currentUser)
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('access-denied'))
+  await router.push(path)
+  expect(router.currentRoute.value.name).toBe('access-denied')
+  expect(host.querySelector('main form')).toBeNull()
+  expect(router.resolve('/artists/new').name).toBe('artists-detail')
+})
+
+test('admin draft survives only a same-account authorized claim refresh', async () => {
+  const client = { currentUser: { uid: 'first' } }
+  sdk.browserAuth.mockReturnValue(client)
+  sdk.getIdTokenResult.mockResolvedValue({ claims: { admin: true } })
+  const { router, mount, host } = navigation()
+  await router.push('/artists/actions/new')
+  mount()
+  const field = () => host.querySelector('input[name=name]')
+  field().value = 'Draft'
+  field().dispatchEvent(new Event('input'))
+  const observe = sdk.onIdTokenChanged.mock.calls[0][1]
+  const claims = Promise.withResolvers()
+  sdk.getIdTokenResult.mockReturnValueOnce(claims.promise)
+  const refresh = observe(client.currentUser)
+  await nextTick()
+  expect(field()).toBeNull()
+  claims.resolve({ claims: { admin: true } })
+  await refresh
+  await nextTick()
+  expect(field().value).toBe('Draft')
+  client.currentUser = { uid: 'second' }
+  await observe(client.currentUser)
+  await nextTick()
+  expect(field().value).toBe('')
+  sdk.getIdTokenResult.mockResolvedValue({ claims: {} })
+  await observe(client.currentUser)
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('access-denied'))
+  expect(field()).toBeNull()
+})
+
 test('direct guest entry returns to the exact protected URL and sign-out removes content', async () => {
   const { router, host, mount } = navigation()
   vi.stubGlobal('fetch', vi.fn(async () => ({ status: 200, ok: true, json: async () => [] })))

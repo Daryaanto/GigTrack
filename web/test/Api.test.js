@@ -1,14 +1,136 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { apiGet } from '../src/api.js'
+import { apiGet, apiWrite } from '../src/api.js'
 
 let auth
 let request
 beforeEach(() => {
-  auth = { signedIn: true, generation: 1, token: vi.fn().mockResolvedValue('first-token') }
+  auth = { signedIn: true, generation: 1, token: vi.fn().mockResolvedValue('first-token'),
+    admin: true, rolePending: false, initialize: vi.fn().mockResolvedValue(undefined) }
   request = vi.fn().mockImplementation(async () => Response.json({ ok: true }))
   vi.stubGlobal('fetch', request)
 })
 afterEach(() => vi.unstubAllGlobals())
+
+const create = { method: 'POST', body: { name: 'Live' } }
+const remove = { method: 'DELETE', id: 'a %2F#' }
+
+test.each([
+  ['artists', create.body],
+  ['events', { name: 'Live', venue: 'Hall', date: '2026-01-01', type: 'concert', artistIds: ['a'] }],
+  ['tickets', { price: 4.5, eventId: 'e' }]
+])('writes %s with exact methods, current credentials and body framing', async (resource, body) => {
+  const { id } = remove
+  const data = { id, ...body }
+  const { signal } = new AbortController()
+  for (const method of ['POST', 'PATCH', 'DELETE']) {
+    const deleting = method === 'DELETE'
+    const creating = method === 'POST'
+    const payload = creating ? body : Object.fromEntries(Object.entries(body).slice(0, 1))
+    auth.token.mockResolvedValueOnce(method)
+    request.mockResolvedValueOnce(deleting ? new Response(null, { status: 204 }) :
+      Response.json(data, { status: creating ? 201 : 200 }))
+    const result = await apiWrite(auth, resource, { method, signal,
+      id: creating ? undefined : id, body: deleting ? undefined : payload })
+    expect(result).toEqual(deleting ? { kind: 'success' } : { kind: 'success', data })
+    const headers = { Authorization: 'Bearer ' + method }
+    const options = { method, signal, mode: 'same-origin', redirect: 'error', headers }
+    if (!deleting) {
+      headers['Content-Type'] = 'application/json'
+      options.body = JSON.stringify(payload)
+    }
+    expect(request.mock.calls.at(-1)).toEqual([
+      '/api/' + resource + (creating ? '' : '/' + encodeURIComponent(id)), options
+    ])
+  }
+})
+
+test('rejects invalid write targets and payload shapes before token access', async () => {
+  for (const resource of ['admin', '//other.test', 'artists/../admin']) {
+    await expect(apiWrite(auth, resource, create)).rejects.toThrow(TypeError)
+  }
+  for (const options of [{ ...create, method: 'PUT' }, { ...create, id: 'x' },
+    { ...remove, body: {} }, { method: 'PATCH', body: create.body },
+    ...['', ' ', '..', 'a/b', null].map(id => ({ ...remove, id })),
+    ...[undefined, null, [], {}, 'x', { id: 'x' }].map(body => ({ ...create, body }))]) {
+    await expect(apiWrite(auth, 'artists', options)).rejects.toThrow(TypeError)
+  }
+  expect(auth.token).not.toHaveBeenCalled()
+  expect(request).not.toHaveBeenCalled()
+})
+
+test.each([[400, 'invalid'], [401, 'session'], [403, 'forbidden'], [404, 'missing'],
+  [409, 'conflict'], [500, 'error'], [503, 'error'], [200, 'error']])(
+  'delete status %i never leaks response text or retries', async (status, kind) => {
+    request.mockResolvedValueOnce(new Response('private', { status }))
+    expect(await apiWrite(auth, 'artists', remove)).toEqual({ kind })
+    expect(request).toHaveBeenCalledOnce()
+  })
+
+test('wrong status, bad projection, target mismatch and uncertain responses fail safely', async () => {
+  const data = { id: 'a', name: 'Live' }
+  request.mockResolvedValueOnce(Response.json(data))
+    .mockResolvedValueOnce(Response.json({ id: 'a' }, { status: 201 }))
+    .mockResolvedValueOnce(new Response('private', { status: 201 }))
+    .mockRejectedValueOnce(new Error('private'))
+    .mockResolvedValueOnce(Response.json(data))
+  for (const options of [create, create, create, create, { ...create, method: 'PATCH', id: 'b' }]) {
+    expect(await apiWrite(auth, 'artists', options)).toEqual({ kind: 'error' })
+  }
+  expect(request).toHaveBeenCalledTimes(5)
+})
+
+test('writes require settled admin access before token acquisition and dispatch', async () => {
+  const write = () => apiWrite(auth, 'artists', create)
+  auth.signedIn = false
+  expect(await write()).toEqual({ kind: 'session' })
+  auth.signedIn = true
+  auth.admin = false
+  expect(await write()).toEqual({ kind: 'forbidden' })
+  auth.admin = true
+  auth.rolePending = true
+  expect(await write()).toEqual({ kind: 'forbidden' })
+  expect(auth.token).not.toHaveBeenCalled()
+  auth.rolePending = false
+  auth.initialize.mockImplementationOnce(async () => { auth.admin = false })
+  expect(await write()).toEqual({ kind: 'forbidden' })
+  expect(request).not.toHaveBeenCalled()
+})
+
+test('obsolete view, abort or session switch cancels writes before dispatch', async () => {
+  for (const reason of ['view', 'abort', 'identity']) {
+    const controller = new AbortController()
+    let active = true
+    const result = apiWrite(auth, 'artists', { ...create, signal: controller.signal, active: () => active })
+    if (reason === 'view') active = false
+    if (reason === 'abort') controller.abort()
+    if (reason === 'identity') auth.generation++
+    expect(await result).toEqual({ kind: 'cancelled' })
+  }
+  expect(request).not.toHaveBeenCalled()
+})
+
+test.each(['fetch', 'json'])('identity changes during %s suppress write success', async phase => {
+  request.mockImplementationOnce(async () => {
+    if (phase === 'fetch') auth.generation++
+    return { ok: true, status: 201, json: async () => {
+      if (phase === 'json') auth.generation++
+      return { id: 'a', name: 'Live' }
+    } }
+  })
+  expect(await apiWrite(auth, 'artists', create)).toEqual({ kind: 'cancelled' })
+})
+
+test.each([true, false])('waits for claim refresh during delete, restored admin %s', async admin => {
+  request.mockImplementationOnce(async () => {
+    auth.admin = false
+    auth.rolePending = true
+    return new Response(null, { status: 204 })
+  })
+  auth.initialize.mockImplementation(async () => {
+    if (auth.rolePending) Object.assign(auth, { admin, rolePending: false })
+  })
+  expect(await apiWrite(auth, 'artists', remove)).toEqual({ kind: admin ? 'success' : 'forbidden' })
+})
 
 test('only fixed same-origin destinations receive the current token and abort signal', async () => {
   const { signal } = new AbortController()

@@ -1,0 +1,95 @@
+import { defineStore } from 'pinia'
+import { onScopeDispose, ref, watch } from 'vue'
+import { apiGet, apiWrite } from '../api.js'
+import { validId, validRecord } from '../catalogRecords.js'
+import { useAuthStore } from './auth.js'
+
+export const useCatalogStore = defineStore('catalog', () => {
+  const auth = useAuthStore()
+  const revision = ref(0)
+  const pending = ref(false)
+  let operation
+  let notice
+
+  function invalidate() {
+    revision.value++
+  }
+
+  function reset() {
+    operation?.abort()
+    operation = undefined
+    pending.value = false
+    notice = undefined
+    invalidate()
+  }
+
+  watch(() => auth.generation, reset, { flush: 'sync' })
+  // The token observer briefly clears admin before setting rolePending.
+  let wasAdmin = auth.admin
+  watch([() => auth.admin, () => auth.rolePending], ([admin, resolving]) => {
+    if (resolving) return
+    if (wasAdmin && !admin) reset()
+    wasAdmin = admin
+  })
+  onScopeDispose(reset)
+
+  async function load(resource, id, signal) {
+    if (id !== undefined && !validId(id)) return { kind: 'error' }
+    const version = revision.value
+    const result = await apiGet(auth, resource, { id, signal })
+    if (signal?.aborted || version !== revision.value) return { kind: 'cancelled' }
+    if (['missing', 'session', 'forbidden', 'cancelled'].includes(result.kind)) return result
+    if (result.kind !== 'success') return { kind: 'error' }
+    const { data } = result
+    if (id !== undefined) {
+      if (!validRecord(resource, data) || data.id !== id) return { kind: 'error' }
+      return { kind: 'detail', record: data }
+    }
+    if (!Array.isArray(data) || !data.every(row => validRecord(resource, row))) {
+      return { kind: 'error' }
+    }
+    return { kind: 'list', rows: data }
+  }
+
+  async function write(resource, options) {
+    if (pending.value) return { kind: 'busy' }
+    const owner = new AbortController()
+    operation = owner
+    pending.value = true
+    try {
+      const result = await apiWrite(auth, resource, { ...options, signal: owner.signal })
+      if (operation !== owner) return { kind: 'cancelled' }
+      if (result.kind === 'success') invalidate()
+      return result
+    } finally {
+      if (operation === owner) {
+        operation = undefined
+        pending.value = false
+      }
+    }
+  }
+
+  function create(resource, body, active) {
+    return write(resource, { method: 'POST', body, active })
+  }
+
+  function update(resource, id, body, active) {
+    return write(resource, { method: 'PATCH', id, body, active })
+  }
+
+  function remove(resource, id, active) {
+    return write(resource, { method: 'DELETE', id, active })
+  }
+
+  function announce(path, message) {
+    notice = { path, message, generation: auth.generation }
+  }
+
+  function takeNotice(path) {
+    const saved = notice
+    notice = undefined
+    if (saved?.generation === auth.generation && saved.path === path) return saved.message
+  }
+
+  return { revision, pending, load, create, update, remove, invalidate, announce, takeNotice }
+})

@@ -3,6 +3,9 @@ Browser checks verified empty lists, missing details and loading and error state
 
 ## Open
 
+- `KI-frontend-crud-1` (low) — Clean installations reproduced the existing transitive `uuid` and `whatwg-encoding` deprecation warnings. Both installs and the build passed. See the [test report](../work/done/frontend-crud/test-report.md#known-issues-to-record).
+- `KI-frontend-crud-2` (coverage limitation) — Automated browser checks used resized desktop Chromium and disposable Firebase emulators. They do not establish physical-device behavior or cloud IAM. Repeat [E4](../work/done/frontend-crud/test-report.md#exploratory-checks) if the Firebase Auth warning changes height, class or placement.
+
 - `KI-api-validation-crud-1` (low) — Two Windows configuration tests timed out while starting Node child processes for port parsing and an absent environment file. An [unchanged rerun](../work/done/api-validation-crud/test-report.md#automated-tests) passed all 81 enabled API tests. Capture process timings if this recurs on slower Windows runs.
 - `KI-api-validation-crud-2` (low) — Inherited `FIREBASE_EMULATORS_PATH` can prevent cloud startup. See [TD-api-validation-crud-1](TECH_DEBT.md#open) for the shell-only workaround and regression criteria.
 

@@ -11,7 +11,15 @@ const route = useRoute()
 const router = useRouter()
 void auth.initialize()
 
-const visible = computed(() =>
+const formKey = computed(() => route.meta.catalogForm ? JSON.stringify([
+  auth.generation, route.name, route.params.id
+]) : undefined)
+const authorizedForm = computed(previous => {
+  if (!formKey.value || !auth.signedIn) return
+  if (auth.rolePending) return previous === formKey.value ? previous : undefined
+  if (auth.admin) return formKey.value
+})
+const visible = computed(() => route.meta.catalogForm ? !!authorizedForm.value :
   (!route.meta.requiresAuth || auth.signedIn) &&
   (!route.meta.requiresAdmin || (auth.admin && !auth.rolePending)))
 
@@ -51,7 +59,7 @@ async function logout() {
       <span v-if="auth.error === 'auth-failed'" role="alert">Could not sign out. Try again.</span>
     </div>
     <main>
-      <RouterView v-if="visible" :key="route.meta.requiresAuth ? auth.generation : undefined" />
+      <RouterView v-if="visible" :key="formKey ?? (route.meta.requiresAuth ? auth.generation : undefined)" />
     </main>
   </div>
 </template>

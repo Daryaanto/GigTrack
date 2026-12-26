@@ -1,6 +1,6 @@
 # GigTrack
 
-Register with email and password to browse the shared catalog. Follow a ticket to its event and an event to its artists. Administrators can verify their role at `/admin` and [edit the catalog through Express](#edit-the-catalog-through-express). The web client supports browsing only. Firestore rules deny direct client access. **Use synthetic data only.**
+Register with email and password to browse the shared catalog. Follow a ticket to its event and an event to its artists. Regular accounts have read-only access. Administrators can verify their role at `/admin` and [manage the catalog in GigTrack](#manage-the-catalog-in-gigtrack). Express authorizes every write. Firestore rules deny direct client access. **Use synthetic data only.**
 
 ## Run the web client locally
 
@@ -102,6 +102,22 @@ node --env-file=api/.env api/scripts/admin-role.js revoke --uid $uid --project d
 
 Sign out and back in again to verify denial. The script preserves unrelated claims. Serialize changes for each UID because Firebase replaces the entire claim map. **Previously issued tokens can retain access until expiry**, even after sign-out or role removal.
 
+## Manage the catalog in GigTrack
+
+Sign in as an administrator. Choose **Artists**, **Events** or **Tickets** and select **Add Artist**, **Add Event** or **Add Ticket**. To change a record, open its detail page and select **Edit**. The same controls work for seeded records. Regular users who open a form URL reach the access-denied page.
+
+| Entity | Create | Edit | Required values |
+| --- | --- | --- | --- |
+| Artist | `/artists/actions/new` | `/artists/:id/edit` | Nonblank name |
+| Event | `/events/actions/new` | `/events/:id/edit` | Name, venue, type, calendar date and artists |
+| Ticket | `/tickets/actions/new` | `/tickets/:id/edit` | Existing event and positive price, including decimals |
+
+For a quick local check, create an artist, a concert featuring that artist, then a ticket for that concert. Search artists by name and events by name, date or venue. A concert needs one artist. For a festival, select each performer and click **Add artist** until there are at least two distinct artists. Switching a multi-artist festival to a concert clears the lineup so you can choose one performer.
+
+**Save** opens the saved detail. **Cancel** returns without writing. If a selected record disappears, choose a replacement. If the connection fails during a save, check the catalog before retrying because the server may have committed the change.
+
+On a detail page, select **Delete** and check the record shown. **Cancel** or Escape dismisses the confirmation. **Confirm delete** returns to the list on success. A linked record stays visible with an explanation if deletion is blocked. To clean up the example, delete the ticket, then the concert, then the artist. Nothing is deleted automatically from related collections.
+
 ## Edit the catalog through Express
 
 Send one `Authorization: Bearer <Firebase ID token>` header. The API verifies the token and checks for the boolean claim `admin: true` before decoding IDs or parsing bodies. The same rules apply to seeded, manually created and API records. Use `artists`, `events` or `tickets` for `{collection}`.
@@ -176,12 +192,12 @@ Use only ASCII digits representing a value from 1 through 65535. An empty or inv
 
 Stop manual services first. Use a disposable checkout with both packages installed, no local overrides or cloud credentials, and empty emulators. Follow the [PowerShell setup, port checks and serial test loop](work/done/authentication/test-report.md#reproduction-and-manual-demonstration). Run each suite on fresh Auth and Firestore instances. Stop on port reassignment, missing rules or a nonzero exit.
 
-- `read-api` and `read-ui` exercise protected HTTP reads and mounted Vue navigation. The live web checks skipped by default must run here and in seeded browsing.
+- `read-api` checks protected HTTP reads. `read-ui` mounts Vue against Express and both emulators, checks regular-user access, then creates, edits and deletes linked records as an administrator. It verifies persistence and blocked parent deletions. Seed browsing runs the mounted read checks separately.
 - `seed full`, `seed recovery` and `seed browse` cover duplicate prevention, conflicts, interrupted writes and relationships.
 - `auth` checks token verification, spoofed roles, grants, revocation and token renewal.
 - `firestore-rules` checks 40 denials across anonymous, simulated signed-in, real regular and real admin clients at two path depths. The Admin smoke check reads a missing document independently of client rules.
 
-Use the [complete test commands](work/done/api-validation-crud/pr.md#how-to-test) to include `write-records` (transactions and five races), `write-api` (HTTP permissions and persistence) and the separate offline T12 check. Cloud seed tests use doubles only. See the [test report](work/done/api-validation-crud/test-report.md) for counts and limitations.
+Use the [complete test commands](work/done/frontend-crud/pr.md#how-to-test) to include `write-records` (transactions and five races), `write-api` (HTTP permissions and persistence) and the separate offline T12 check. Cloud seed tests use doubles only. See the [frontend CRUD test report](work/done/frontend-crud/test-report.md) for counts, browser checks and limitations.
 
 ## Cloud configuration
 
@@ -209,13 +225,13 @@ Append the same [generator options](#seed-sample-records) to both commands. The 
 
 ## Planned Features
 
-- Administrator web forms for artists, events and tickets
+- Advanced validation feedback
 - Event filtering and sorting
 - Dashboard and spending statistics
 
 ## Technology Stack
 
-The API uses Node.js, Express 5 and the Firebase Admin SDK for ID token verification and Firestore access. The web client uses Vue 3, Vite, Vue Router for navigation and Pinia for theme and session state. The Firebase web SDK handles authentication.
+The API uses Node.js, Express 5 and the Firebase Admin SDK for ID token verification and Firestore access. The web client uses Vue 3, Vite, Vue Router for navigation and Pinia for theme, session and catalog state. The Firebase web SDK handles authentication.
 
 Task 2.a started with a manual Vite setup. After Task 4, GigTrack migrated to an official `create-vue@3.20261210.1` JavaScript scaffold with Vue Router, Pinia and Vitest. The [migration record](work/done/vue-scaffold-compliance/scaffold.md) documents the generator command, file comparisons and verification. The generator requires Node.js `^22.18.0` or `>=24.12.0`. You can run the checked-in client without generating a project.
 

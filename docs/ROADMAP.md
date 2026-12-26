@@ -16,8 +16,8 @@
 - [x] Task 6: `authentication` ([PR #10](https://github.com/Daryaanto/GigTrack/pull/10))
 - [x] Task 7.a: `api-validation` ([PR #11](https://github.com/Daryaanto/GigTrack/pull/11))
 - [x] Task 7.b: `api-crud` ([PR #11](https://github.com/Daryaanto/GigTrack/pull/11))
-- [ ] Task 8.a: `entity-form`
-- [ ] Task 8.b: `frontend-crud`
+- [x] Task 8.a: `entity-form` ([PR #12](https://github.com/Daryaanto/GigTrack/pull/12))
+- [x] Task 8.b: `frontend-crud` ([PR #12](https://github.com/Daryaanto/GigTrack/pull/12))
 - [ ] Task 9: `validation-feedback`
 - [ ] Task 10.a: `dashboard`
 - [ ] Task 10.b: `event-sorting`
@@ -25,6 +25,6 @@
 ## Authentication follow-ups
 
 - Task 7 (`TD-authentication-1`) — Completed in PR #11. Administrator checks cover all catalog writes, including seeded records.
-- Task 8 (`TD-authentication-2`) — Restrict editing controls and routes to administrators and test role changes.
+- Task 8 (`TD-authentication-2`) — Completed in PR #12. Editing controls and routes require administrator access, with regression tests for role changes.
 - Deferred without a task number — Consider UID ownership for personal favorites, saved events and My Tickets.
 - Deferred without a task number (`TD-api-validation-crud-1`) — Allow the inherited Firebase emulator installation path in cloud mode while retaining tests against emulator redirects.

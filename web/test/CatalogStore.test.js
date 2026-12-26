@@ -1,0 +1,135 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { createPinia, disposePinia, setActivePinia } from 'pinia'
+import { effectScope, nextTick, ref } from 'vue'
+import { useCatalogStore } from '../src/stores/catalog.js'
+import { useAuthStore } from '../src/stores/auth.js'
+import { useRead } from '../src/useRead.js'
+import { apiGet, apiWrite } from '../src/api.js'
+
+vi.mock('../src/api.js', () => ({ apiGet: vi.fn(), apiWrite: vi.fn() }))
+let pinia, auth, catalog, scope
+const artist = { id: 'a', name: 'Live' }
+const success = data => ({ kind: 'success', data })
+
+beforeEach(() => {
+  pinia = createPinia()
+  setActivePinia(pinia)
+  auth = useAuthStore()
+  auth.user = { uid: 'one' }
+  auth.admin = true
+  catalog = useCatalogStore()
+  scope = effectScope()
+})
+
+afterEach(() => {
+  scope.stop()
+  disposePinia(pinia)
+  vi.resetAllMocks()
+})
+
+test('independent readers refetch after a write and reject pre-write replies', async () => {
+  const slow = Promise.withResolvers()
+  const updated = { ...artist, name: 'New' }
+  apiGet.mockReturnValueOnce(slow.promise).mockResolvedValueOnce(success([artist]))
+    .mockImplementation(async (_, resource, { id }) => success(id ? updated : [updated]))
+  const [detail, choices] = scope.run(() => [
+    useRead({ resource: 'artists', id: 'a' }), useRead({ resource: 'artists' })
+  ])
+  await vi.waitFor(() => expect(choices.value.rows).toEqual([artist]))
+  expect(detail.value.kind).toBe('loading')
+  apiWrite.mockResolvedValueOnce(success(updated))
+  await catalog.update('artists', 'a', { name: 'New' })
+  expect(apiWrite).toHaveBeenCalledWith(auth, 'artists', expect.objectContaining({
+    method: 'PATCH', id: 'a', body: { name: 'New' }
+  }))
+  await vi.waitFor(() => expect(detail.value.record).toEqual(updated))
+  expect(choices.value.rows).toEqual([updated])
+  expect(apiGet.mock.calls[0][2].signal.aborted).toBe(true)
+  slow.resolve(success(artist))
+  await slow.promise
+  await nextTick()
+  expect(detail.value.record).toEqual(updated)
+  expect(apiGet).toHaveBeenCalledTimes(4)
+})
+
+test('retry replaces a failed lookup without invalidating other consumers', async () => {
+  const retry = ref(0)
+  apiGet.mockRejectedValueOnce(new Error()).mockResolvedValueOnce(success([]))
+  const options = scope.run(() => useRead({ resource: 'events' }, retry))
+  await vi.waitFor(() => expect(options.value.kind).toBe('error'))
+  retry.value++
+  await vi.waitFor(() => expect(options.value.rows).toEqual([]))
+  expect(catalog.revision).toBe(0)
+})
+
+test.each(['logout', 'switch', 'demotion'])('%s cancels obsolete writes without releasing a newer lock', async reason => {
+  const old = Promise.withResolvers()
+  const current = Promise.withResolvers()
+  apiWrite.mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise)
+  catalog.announce('/artists', 'Saved')
+  const first = catalog.remove('artists', 'a')
+  expect(catalog.pending).toBe(true)
+  expect(await catalog.remove('artists', 'a')).toEqual({ kind: 'busy' })
+  expect(apiWrite).toHaveBeenCalledOnce()
+  const { signal, method } = apiWrite.mock.calls[0][2]
+  expect(method).toBe('DELETE')
+  if (reason === 'demotion') auth.admin = false
+  else {
+    auth.generation++
+    auth.user = reason === 'logout' ? null : { uid: 'two' }
+  }
+  await nextTick()
+  expect(signal.aborted).toBe(true)
+  expect(catalog.pending).toBe(false)
+  expect(catalog.takeNotice('/artists')).toBeUndefined()
+  auth.admin = true
+  auth.user = { uid: 'two' }
+  await nextTick()
+  const version = catalog.revision
+  const second = catalog.create('artists', { name: 'Live' })
+  old.resolve({ kind: 'success' })
+  expect(await first).toEqual({ kind: 'cancelled' })
+  expect(catalog.pending).toBe(true)
+  expect(catalog.revision).toBe(version)
+  current.resolve(success(artist))
+  expect(await second).toEqual(success(artist))
+  expect(catalog.pending).toBe(false)
+  expect(catalog.revision).toBe(version + 1)
+})
+
+test('claim refresh keeps a dispatched write alive after navigation', async () => {
+  const result = Promise.withResolvers()
+  apiWrite.mockReturnValueOnce(result.promise)
+  let mounted = true
+  const active = () => mounted
+  const write = catalog.create('artists', { name: 'Live' }, active)
+  expect(apiWrite.mock.calls[0][2]).toMatchObject({ method: 'POST', active })
+  mounted = false
+  auth.admin = false
+  auth.rolePending = true
+  await nextTick()
+  expect(catalog.pending).toBe(true)
+  auth.admin = true
+  auth.rolePending = false
+  await nextTick()
+  result.resolve(success(artist))
+  expect(await write).toEqual(success(artist))
+  expect(catalog.revision).toBe(1)
+})
+
+test('failed actions release the lock without publishing success', async () => {
+  apiWrite.mockResolvedValueOnce({ kind: 'conflict' }).mockRejectedValueOnce(new TypeError())
+  expect(await catalog.remove('artists', 'a')).toEqual({ kind: 'conflict' })
+  await expect(catalog.update('artists', 'a', {})).rejects.toThrow(TypeError)
+  expect(catalog.pending).toBe(false)
+  expect(catalog.revision).toBe(0)
+})
+
+test('notices are single-use and discarded on diversion', () => {
+  catalog.announce('/artists', 'Deleted')
+  expect(catalog.takeNotice('/events')).toBeUndefined()
+  expect(catalog.takeNotice('/artists')).toBeUndefined()
+  catalog.announce('/artists', 'Deleted')
+  expect(catalog.takeNotice('/artists')).toBe('Deleted')
+  expect(catalog.takeNotice('/artists')).toBeUndefined()
+})

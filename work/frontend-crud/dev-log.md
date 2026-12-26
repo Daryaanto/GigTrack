@@ -2,7 +2,7 @@
 task: frontend-crud
 artifact: dev-log
 plan_version: 1
-round: 2
+round: 3
 status: done
 ---
 
@@ -90,6 +90,13 @@ Plan 6fc3d3e approved in 4880fa8.
 - `web/test/ReadView.test.js` extends T6 to render a second detail before the original DELETE settles, check that only one DELETE was sent and verify navigation and controls after refetch.
 - Review focus: switching records must not transfer deletion status or redirect the new detail. Eight changed production lines in one file, no dependencies or scope deviations.
 
+## Increment 9: Round 3, F3
+
+- Commit: `df40ba4` Keep catalog form actions clear of the Firebase emulator warning
+- `web/src/views/CatalogFormView.vue` adds 4rem of bottom padding and button scroll margin only when the Firebase Auth warning is a direct child of the document body. The warning remains visible.
+- Review focus: scoped CSS depends on the emulator banner class and placement. Verify that both buttons can scroll fully above it and receive center clicks. No new dependencies or scope deviations. Five production lines in one file.
+- Exploratory regression E4 used a temporary Chromium driver with disposable demo-gigtrack emulators. For artist, event and ticket edits in light and dark themes at 360 and 1280 CSS pixels wide, scroll to the bottom, compare both button bounds to the banner, hit-test their centers and click. Save on an unchanged record must show unchanged feedback and Cancel must return to detail.
+
 ## Commands
 
 | Command | Result |
@@ -97,6 +104,8 @@ Plan 6fc3d3e approved in 4880fa8.
 | Step 1: `node --test` in api | First sandbox run 80 passed, 1 failed, 1 skipped, failure detail unavailable. Isolated rerun 81 passed, 1 skipped. |
 | Step 1: Vitest run and Vite build in web | 78 passed, 1 skipped, build passed. Node 22.18.0, direct CLI entry points after npm path permission error. |
 | Lint | No configured script |
+| F3: Node API tests, Vitest and Vite build | API 81 passed, 1 skipped. Web 142 passed, 1 skipped. Build passed. |
+| F3: Chromium 140, E4 via Firebase emulators:exec | Initial driver waited for an incorrect theme button label. After correcting the driver to use “Switch to dark”, all 12 combinations passed both center clicks. Child-first cleanup confirmed empty collections. |
 | F1: focused Vitest, then full web, build and API | Reproduced before correction. Afterward web 142 passed, 1 skipped. Build passed. API 81 passed, 1 skipped. |
 | F2: focused Vitest, then full web, build and API | The second artist incorrectly displayed Deleting before the fix. Afterward web 142 passed, 1 skipped. Build passed. API 81 passed, 1 skipped. |
 | Step 5: Node API tests, Vitest and Vite build | API 81 passed, 1 skipped. Web 128 passed, 1 skipped. Build passed. |
@@ -113,6 +122,8 @@ Use an isolated copy without local overrides. Development used Node 22.18.0, ins
 - API: `node --test`
 - Web: `node node_modules/vitest/vitest.mjs run` and `node node_modules/vite/bin/vite.js build`
 
-Default suites skip the offline seed deadline and mounted read integration respectively. The mounted integration ran separately against demo-gigtrack with loopback Auth and Firestore. Full regression verification belongs to Task Testing after independent review. No browser or real cloud verification was performed in Development.
+Default suites skip the offline seed deadline and mounted read integration respectively. The mounted integration ran separately against demo-gigtrack with loopback Auth and Firestore. Round 3 included headless Chromium checks on emulators. No real cloud verification was performed.
 
-Review round 1 committed in `dd26827` requested F1 and F2. Both corrections are committed separately. Next is independent code review round 2 after the student commits this log.
+Review round 1 committed in `dd26827` requested F1 and F2. Both corrections were approved in `4d91c2e`. Task Testing round 1 (`efb553e`) found F3, a mobile pointer obstruction caused by the fixed emulator warning.
+
+Next: independent review round 3 after the student commits this log. If approved, repeat Task Testing including E4.

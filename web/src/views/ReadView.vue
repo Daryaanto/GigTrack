@@ -20,6 +20,9 @@ const catalog = useCatalogStore()
 const route = useRoute()
 const notice = ref()
 const { saving, error, run } = useMutation()
+const deleteTarget = ref(null)
+const deletingHere = computed(() => saving.value && deleteTarget.value?.resource === props.resource &&
+  deleteTarget.value.id === props.id)
 watch(() => route.fullPath, path => {
   error.value = ''
   notice.value = catalog.takeNotice(path)
@@ -35,6 +38,7 @@ function detail(resource, id) {
 async function remove(id) {
   if (!canManage.value || catalog.pending || saving.value || id !== props.id || record.value?.id !== id) return
   const resource = props.resource
+  deleteTarget.value = { resource, id }
   notice.value = undefined
   const failure = await run(active => catalog.remove(resource, id, active),
     () => ({ name: resource }), titles[resource].slice(0, -1) + ' deleted.')
@@ -57,8 +61,8 @@ async function remove(id) {
     <RouterLink v-if="canManage && state.kind === 'detail'" :to="{ name: resource + '-edit', params: { id } }">
       Edit {{ titles[resource].slice(0, -1) }}
     </RouterLink>
-    <DeleteRecord v-if="canManage && state.kind === 'detail'" :key="route.fullPath"
-      :resource="resource" :record="record" :pending="saving" :error="error"
+    <DeleteRecord v-if="canManage && state.kind === 'detail' && (deletingHere || (!catalog.pending && !saving))"
+      :key="route.fullPath" :resource="resource" :record="record" :pending="deletingHere" :error="error"
       @confirm="remove" @clear="error = ''" />
     <p v-if="state.kind === 'loading'" role="status">Loading…</p>
     <template v-else-if="state.kind === 'missing'">

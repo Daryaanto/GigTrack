@@ -156,16 +156,25 @@ test('same-account claim refresh during deletion preserves navigation after 204'
   expect(router.currentRoute.value.path).toBe('/artists')
 })
 
-test('late delete cannot redirect a different detail', async () => {
+test('late delete cannot label or redirect a different detail', async () => {
   const { button, calls, router, main } = await openDelete()
   button('Confirm delete').click()
   await settle()
   await router.push('/artists/other')
   await settle()
+  const other = { id: 'other', name: 'Other artist' }
+  calls[2].resolve(response(other))
+  await settle()
+  expect(main.querySelector('dd').textContent).toBe('other')
+  expect(main.textContent).not.toContain('Deleting')
+  expect(button('Delete')).toBeUndefined()
+  expect(calls.filter(call => call.method === 'DELETE')).toHaveLength(1)
   calls[1].resolve({ status: 204, ok: true })
   await settle()
-  calls.at(-1).resolve(response({ ...artist, id: 'other' }))
+  expect(calls.at(-1).url).toBe('/api/artists/other')
+  calls.at(-1).resolve(response(other))
   await settle()
+  expect(button('Delete')).toBeTruthy()
   expect(router.currentRoute.value.path).toBe('/artists/other')
   expect(main.querySelector('dd').textContent).toBe('other')
   expect(main.textContent).not.toContain('deleted')

@@ -27,6 +27,11 @@ const state = editing ? useRead(props, retry) : null
 let baseline
 
 if (editing) watch(state, result => {
+  // An earlier write can finish after this editor has loaded its pre-write values.
+  if (result.kind === 'loading' && baseline && JSON.stringify(draft.value) === JSON.stringify(baseline)) {
+    baseline = undefined
+    draft.value = null
+  }
   if (!baseline && result.kind === 'detail') {
     baseline = editable(resource, result.record)
     draft.value = editable(resource, baseline)

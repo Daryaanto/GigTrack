@@ -144,9 +144,12 @@ test('ticket keeps edited price on 400 and requires a replacement for a vanished
   expect(find('dl').textContent).toContain('event-1')
 })
 
-test.each(['', ' ', -1, 0, 'Infinity', NaN, '1e500'])('reject ticket price %s', price => {
+test.each([
+  ['', 'Enter a price'], [' ', 'Enter a price'], [-1, 'greater than zero'], [0, 'greater than zero'],
+  ['Infinity', 'finite number'], [NaN, 'finite number'], ['1e500', 'finite number']
+])('reject ticket price %s', (price, message) => {
   expect(submission('tickets', { ...ticket, price }, null, { kind: 'list', rows: events }).error)
-    .toContain('greater than zero')
+    .toContain(message)
 })
 
 test('create a festival with four distinct artists through searchable choices', async () => {

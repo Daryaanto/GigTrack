@@ -159,7 +159,8 @@ function navigation() {
   return { router, auth, host, mount }
 }
 
-test.each(['/artists/actions/new', '/artists/new/edit'])('protects direct form navigation to %s', async path => {
+test.each(['/artists/actions/new', '/artists/new/edit', '/events/actions/new', '/events/new/edit'])(
+  'protects direct form navigation to %s', async path => {
   const { router, mount, host } = navigation()
   await router.push(path)
   expect(router.currentRoute.value.name).toBe('login')

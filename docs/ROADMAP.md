@@ -14,8 +14,8 @@
 - [x] Correction: `vue-scaffold-compliance` ([PR #8](https://github.com/Daryaanto/GigTrack/pull/8))
 - [x] Task 5: `seed-data` ([PR #9](https://github.com/Daryaanto/GigTrack/pull/9))
 - [x] Task 6: `authentication` ([PR #10](https://github.com/Daryaanto/GigTrack/pull/10))
-- [ ] Task 7.a: `api-validation`
-- [ ] Task 7.b: `api-crud`
+- [x] Task 7.a: `api-validation` ([PR #11](https://github.com/Daryaanto/GigTrack/pull/11))
+- [x] Task 7.b: `api-crud` ([PR #11](https://github.com/Daryaanto/GigTrack/pull/11))
 - [ ] Task 8.a: `entity-form`
 - [ ] Task 8.b: `frontend-crud`
 - [ ] Task 9: `validation-feedback`
@@ -24,6 +24,7 @@
 
 ## Authentication follow-ups
 
-- Task 7 (`TD-authentication-1`) — Require administrator access for every catalog create, update and delete. Test guests, regular users and administrators, including changes to seeded records.
+- Task 7 (`TD-authentication-1`) — Completed in PR #11. Administrator checks cover all catalog writes, including seeded records.
 - Task 8 (`TD-authentication-2`) — Restrict editing controls and routes to administrators and test role changes.
 - Deferred without a task number — Consider UID ownership for personal favorites, saved events and My Tickets.
+- Deferred without a task number (`TD-api-validation-crud-1`) — Allow the inherited Firebase emulator installation path in cloud mode while retaining tests against emulator redirects.

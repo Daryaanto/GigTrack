@@ -96,6 +96,11 @@ async function save() {
 
 <style scoped>
 section { max-width: 36rem; overflow-wrap: anywhere; }
+/* Allow the last row to scroll above the fixed, wrapping Firebase Auth notice. */
+body:has(> .firebase-emulator-warning) section {
+  padding-bottom: 4rem;
+}
+body:has(> .firebase-emulator-warning) .actions button { scroll-margin-bottom: 4rem; }
 fieldset { display: grid; gap: .75rem; min-width: 0; border: 0; margin: 0; padding: 0; }
 fieldset:disabled { opacity: .7; }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .5rem; }

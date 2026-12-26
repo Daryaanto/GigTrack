@@ -3,6 +3,8 @@ import HomeView from './views/HomeView.vue'
 import AboutView from './views/AboutView.vue'
 import NotFoundView from './views/NotFoundView.vue'
 import ReadView from './views/ReadView.vue'
+import CatalogFormView from './views/CatalogFormView.vue'
+import { enabledResources } from './catalogForm.js'
 import AuthView from './views/AuthView.vue'
 import AccessDeniedView from './views/AccessDeniedView.vue'
 import AdminVerificationView from './views/AdminVerificationView.vue'
@@ -22,6 +24,14 @@ const readRoutes = ['artists', 'events', 'tickets'].flatMap(resource => [
     props: route => ({ resource, id: route.params.id }),
   },
 ]).map(route => ({ ...route, meta: { requiresAuth: true } }))
+
+const formRoutes = enabledResources.flatMap(resource => ['new', 'edit'].map(action => ({
+  path: '/' + resource + (action === 'new' ? '/actions/new' : '/:id/edit'),
+  name: resource + '-' + action,
+  component: CatalogFormView,
+  props: route => ({ resource, id: route.params.id }),
+  meta: { requiresAuth: true, requiresAdmin: true, catalogForm: true }
+})))
 
 function returnPath(router, value) {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') ||
@@ -55,6 +65,7 @@ export function createAppRouter(pinia, history = createWebHistory()) {
       { path: '/access-denied', name: 'access-denied', component: AccessDeniedView },
       { path: '/admin', name: 'admin', component: AdminVerificationView,
         meta: { requiresAuth: true, requiresAdmin: true } },
+      ...formRoutes,
       ...readRoutes,
       { path: '/:pathMatch(.*)*', component: NotFoundView },
     ],

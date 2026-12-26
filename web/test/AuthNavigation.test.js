@@ -159,7 +159,8 @@ function navigation() {
   return { router, auth, host, mount }
 }
 
-test.each(['/artists/actions/new', '/artists/new/edit', '/events/actions/new', '/events/new/edit'])(
+test.each(['artists', 'events', 'tickets'].flatMap(resource =>
+  ['/' + resource + '/actions/new', '/' + resource + '/new/edit']))(
   'protects direct form navigation to %s', async path => {
   const { router, mount, host } = navigation()
   await router.push(path)

@@ -1,7 +1,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 
-const props = defineProps({ options: Object, multiple: Boolean })
+const props = defineProps({ options: Object, multiple: Boolean, events: Boolean })
+const entity = props.events ? 'event' : 'artist'
 const ids = defineModel({ type: Array, required: true })
 defineEmits(['retry'])
 const search = ref('')
@@ -11,7 +12,8 @@ const labels = computed(() => {
   const rows = props.options.rows ?? []
   const names = new Map()
   for (const row of rows) {
-    const name = row.name.trim() || 'Unnamed artist'
+    const title = row.name.trim() || 'Unnamed ' + entity
+    const name = props.events ? [title, row.date, row.venue].join(' · ') : title
     if (!names.has(name)) names.set(name, [])
     names.get(name).push(row.id)
   }
@@ -52,24 +54,25 @@ function add() {
 </script>
 
 <template>
-  <p v-if="options.kind === 'loading'" role="status">Loading artists…</p>
+  <p v-if="options.kind === 'loading'" role="status">Loading {{ entity }}s…</p>
   <template v-else-if="options.kind !== 'list' || !labels.size">
-    <p v-if="options.kind === 'list'" role="status">No artists available. Add an artist first.</p>
-    <p v-else role="alert">{{ options.kind === 'session' ? 'Sign out and sign in again.' : 'Could not load artists.' }}</p>
+    <p v-if="options.kind === 'list'" role="status">No {{ entity }}s available. Add an {{ entity }} first.</p>
+    <p v-else-if="options.kind === 'session'" role="alert">Sign out and sign in again.</p>
+    <p v-else role="alert">Could not load {{ entity }}s.</p>
     <button type="button" @click="$emit('retry')">Retry</button>
   </template>
   <template v-else>
-    <label for="relationship-search">Search artists</label>
+    <label for="relationship-search">Search {{ entity }}s</label>
     <input id="relationship-search" v-model="search" type="search" @keydown.enter.prevent>
-    <label for="relationship">Artist</label>
+    <label for="relationship">{{ events ? 'Event' : 'Artist' }}</label>
     <select id="relationship" :value="current || ''" :required="!multiple" @change="select">
-      <option value="">Choose an artist</option>
+      <option value="">Choose an {{ entity }}</option>
       <option v-if="!multiple && current && !matches.some(([id]) => id === current)" :value="current">
-        {{ labels.get(current) || 'Unavailable artist' }}
+        {{ labels.get(current) || 'Unavailable ' + entity }}
       </option>
       <option v-for="[id, label] in matches" :key="id" :value="id">{{ label }}</option>
     </select>
-    <p v-if="!matches.length" role="status">No matching artists available.</p>
+    <p v-if="!matches.length" role="status">No matching {{ entity }}s available.</p>
     <button v-if="multiple" type="button" :disabled="!candidate" @click="add">Add artist</button>
     <ul v-if="multiple && ids.length" aria-label="Selected artists">
       <li v-for="(id, index) in ids" :key="index">

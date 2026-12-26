@@ -5,15 +5,17 @@ import { useAuthStore } from '../stores/auth.js'
 import { useCatalogStore } from '../stores/catalog.js'
 import { editable, relationshipError, submission } from '../catalogForm.js'
 import EventFields from '../components/EventFields.vue'
+import TicketFields from '../components/TicketFields.vue'
 import { useRead } from '../useRead.js'
 import { useMutation } from '../useMutation.js'
 
 const props = defineProps({ resource: { type: String, required: true }, id: String })
 const { resource, id } = props
 const editing = id !== undefined
-const title = resource === 'artists' ? 'Artist' : 'Event'
+const title = { artists: 'Artist', events: 'Event', tickets: 'Ticket' }[resource]
 const refresh = ref(0)
-const options = resource === 'events' ? useRead({ resource: 'artists' }, refresh) : null
+const parent = { events: 'artists', tickets: 'events' }[resource]
+const options = parent ? useRead({ resource: parent }, refresh) : null
 const auth = useAuthStore()
 const catalog = useCatalogStore()
 const router = useRouter()
@@ -69,9 +71,12 @@ async function save() {
     </template>
     <form v-else @submit.prevent="save">
       <fieldset :disabled="saving || catalog.pending">
-        <label for="catalog-name">Name</label>
-        <input id="catalog-name" v-model="draft.name" name="name" type="text" required>
-        <EventFields v-if="resource === 'events'" :draft="draft" :options="options" @retry="refresh++" />
+        <TicketFields v-if="resource === 'tickets'" :draft="draft" :options="options" @retry="refresh++" />
+        <template v-else>
+          <label for="catalog-name">Name</label>
+          <input id="catalog-name" v-model="draft.name" name="name" type="text" required>
+          <EventFields v-if="resource === 'events'" :draft="draft" :options="options" @retry="refresh++" />
+        </template>
         <p v-if="problem && options?.rows?.length" role="status">{{ problem }}</p>
         <div class="actions">
           <button type="submit" :disabled="!!problem">Save</button>

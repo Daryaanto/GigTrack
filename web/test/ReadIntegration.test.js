@@ -2,7 +2,8 @@
 import { expect, test, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
-import { createApp } from 'vue'
+import { createApp, nextTick } from 'vue'
+import { apiGet, apiWrite } from '../src/api.js'
 import { createPinia, disposePinia } from 'pinia'
 import { useAuthStore } from '../src/stores/auth.js'
 import { createMemoryHistory } from 'vue-router'
@@ -75,15 +76,21 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
     let expectedToken = await auth.token()
     expect(Boolean(expectedToken)).toBe(true)
     let authenticatedReads = 0
-    vi.stubGlobal('fetch', (path, options) => {
+    const created = new Map()
+    vi.stubGlobal('fetch', async (path, options) => {
       if (String(path).startsWith('http://127.0.0.1:9099/')) return nativeFetch(path, options)
       expect(path).toMatch(/^\/api\//)
       expect(options.headers.Authorization === 'Bearer ' + expectedToken).toBe(true)
       expect(options.redirect).toBe('error')
-      authenticatedReads++
-      return nativeFetch(new URL(path, origin).href, options)
+      if (!options.method) authenticatedReads++
+      const response = await nativeFetch(new URL(path, origin).href, options)
+      if (options.method === 'POST' && response.status === 201) {
+        created.set(path.split('/')[2], (await response.clone().json()).id)
+      }
+      return response
     })
     try {
+      document.body.append(host)
       app.mount(host)
       await list('artists', artists.map(row => row.name))
       await detail('artists', artists[0], artists[0].name)
@@ -114,22 +121,105 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
         await auth.initialize()
         expect(auth.admin).toBe(operation === 'grant')
       }
+      expect(host.querySelector('main button')).toBeNull()
+      await router.push('/artists/actions/new')
+      expect(router.currentRoute.value.name).toBe('access-denied')
       await changeRole('grant')
+      if (process.env.GIGTRACK_CRUD_INTEGRATION === '1') {
+        try {
+          await linkedCrud(host, router, auth, created)
+        } finally {
+          for (const [resource, id] of [...created].reverse()) {
+            const result = await apiWrite(auth, resource, { method: 'DELETE', id })
+            expect(['success', 'missing']).toContain(result.kind)
+          }
+        }
+      }
       await click('nav a', 'Admin', '/admin', 'main [role=status]')
       await vi.waitFor(() => expect(host.textContent).toContain('The server confirmed'))
       await changeRole('revoke')
       await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('access-denied'))
       expect(host.querySelector('nav a[href="/admin"]')).toBeNull()
+      await router.push('/tickets/actions/new')
+      expect(router.currentRoute.value.name).toBe('access-denied')
       expect(await auth.logout()).toBe(true)
       await router.push('/tickets')
       expect(router.currentRoute.value.name).toBe('login')
       expect(host.querySelector('.account')).toBeNull()
     } finally {
       app.unmount()
+      host.remove()
       vi.unstubAllGlobals()
       if (auth.signedIn) await auth.logout()
       disposePinia(pinia)
     }
   },
-  60_000
+  120_000
 )
+
+async function linkedCrud(host, router, auth, created) {
+  const find = selector => host.querySelector('main ' + selector)
+  const wait = check => vi.waitFor(check, { timeout: 12_000 })
+  const button = text => [...host.querySelectorAll('main button')].find(node => node.textContent === text)
+  const suffix = crypto.randomUUID()
+
+  async function save(resource, fields, editing = false) {
+    if (!editing) {
+      await router.push('/' + resource)
+      await wait(() => expect(find('ul')).toBeTruthy())
+    }
+    find(editing ? 'a[href$="/edit"]' : 'a[href$="/actions/new"]').click()
+    await wait(() => expect(find('form')).toBeTruthy())
+    for (const [key, value] of Object.entries(fields)) {
+      const relation = key === 'artistIds' || key === 'eventId'
+      const selector = relation ? '#relationship' : '[name="' + key + '"]'
+      await wait(() => expect(find(selector)).toBeTruthy())
+      const input = find(selector)
+      input.value = String(value)
+      input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input'))
+      await nextTick()
+    }
+    button('Save').click()
+    await wait(() => expect(find('dl')).toBeTruthy())
+    const id = created.get(resource)
+    expect(router.currentRoute.value.params.id).toBe(id)
+    const result = await apiGet(auth, resource, { id })
+    expect(result.kind).toBe('success')
+    expect(result.data).toMatchObject({ id, ...fields })
+    return id
+  }
+
+  async function remove(resource, blocked = false) {
+    const id = created.get(resource)
+    await router.push({ name: resource + '-detail', params: { id } })
+    await wait(() => expect(find('dd')?.textContent).toBe(id))
+    button('Delete').click()
+    await nextTick()
+    button('Confirm delete').click()
+    if (blocked) {
+      await wait(() => expect(find('[role=alert]')?.textContent).toContain('still references'))
+      expect(find('dd').textContent).toBe(id)
+      expect((await apiGet(auth, resource, { id })).kind).toBe('success')
+    } else {
+      await wait(() => {
+        expect(router.currentRoute.value.name).toBe(resource)
+        expect(find('ul')).toBeTruthy()
+      })
+      expect(find('a[href$="/' + id + '"]')).toBeNull()
+      expect((await apiGet(auth, resource, { id })).kind).toBe('missing')
+      created.delete(resource)
+    }
+  }
+
+  const artist = await save('artists', { name: 'Artist ' + suffix })
+  await save('artists', { name: 'Updated ' + suffix }, true)
+  const event = await save('events', {
+    name: 'Concert ' + suffix, venue: 'Hall', date: '2028-02-29', type: 'concert', artistIds: [artist]
+  })
+  await save('events', { venue: 'New hall' }, true)
+  await save('tickets', { eventId: event, price: 12.5 })
+  await save('tickets', { price: 15.75 }, true)
+  await remove('artists', true)
+  await remove('events', true)
+  for (const resource of ['tickets', 'events', 'artists']) await remove(resource)
+}

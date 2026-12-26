@@ -12,10 +12,11 @@ await withReadFixtures(async ({ origin, artists, events, tickets }) => {
     cwd: web,
     stdio: 'inherit',
     windowsHide: true,
-    timeout: 90_000,
+    timeout: 150_000,
     env: {
       ...process.env,
       GIGTRACK_READ_INTEGRATION: '1',
+      GIGTRACK_CRUD_INTEGRATION: '1',
       GIGTRACK_READ_ORIGIN: origin,
       GIGTRACK_READ_RECORDS: JSON.stringify({ artists, events, tickets }),
     },

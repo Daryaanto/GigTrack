@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { createPinia } from 'pinia'
 import { createMemoryHistory } from 'vue-router'
 import App from '../src/App.vue'
 import { createAppRouter } from '../src/router.js'
+import { useAuthStore } from '../src/stores/auth.js'
 
 let changeIdentity
 vi.mock('../src/firebase-auth.js', () => ({ browserAuth: () => ({
@@ -38,24 +39,30 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function mount(path) {
+async function mount(path, admin = false) {
   const calls = []
-  vi.stubGlobal('fetch', (url, { signal, headers, redirect }) => {
+  vi.stubGlobal('fetch', (url, { signal, headers, redirect, method, body }) => {
     expect(headers.Authorization).toBe('Bearer reader-token')
     expect(redirect).toBe('error')
     const pending = Promise.withResolvers()
-    calls.push({ url, signal, ...pending })
+    calls.push({ url, signal, method, body, ...pending })
     return pending.promise
   })
   const pinia = createPinia()
   const router = createAppRouter(pinia, createMemoryHistory())
   await router.push(path)
+  const auth = useAuthStore(pinia)
+  auth.admin = admin
   const host = document.createElement('div')
+  document.body.append(host)
+  onTestFinished(() => host.remove())
   app = createApp(App).use(pinia).use(router)
   await router.isReady()
   app.mount(host)
   await settle()
-  return { calls, router, main: host.querySelector('main') }
+  const main = host.querySelector('main')
+  return { calls, router, main, auth, button: label =>
+    [...main.querySelectorAll('button')].find(item => item.textContent === label) }
 }
 
 function response(data, status = 200) {
@@ -66,6 +73,103 @@ async function settle() {
   await new Promise(resolve => setTimeout(resolve, 0))
   await nextTick()
 }
+
+async function openDelete(resource = 'artists', row = artist) {
+  const view = await mount('/' + resource + '/' + encodeURIComponent(id), true)
+  view.calls[0].resolve(response(row))
+  await settle()
+  view.button('Delete').click()
+  await nextTick()
+  return view
+}
+
+test.each([['artists', artist], ['events', event], ['tickets', ticket]])(
+  '%s delete identifies the target, supports cancel and sends only one confirmed request', async (resource, row) => {
+    const { button, calls, main, router } = await openDelete(resource, row)
+    expect(main.querySelector('[role=group]').textContent).toContain(row.name || id)
+    expect(document.activeElement).toBe(button('Cancel'))
+    button('Cancel').click()
+    await settle()
+    expect(document.activeElement).toBe(button('Delete'))
+    expect(calls).toHaveLength(1)
+    button('Delete').click()
+    await nextTick()
+    const confirm = button('Confirm delete')
+    confirm.click()
+    confirm.click()
+    await settle()
+    expect(calls).toHaveLength(2)
+    expect(calls[1]).toMatchObject({ method: 'DELETE', url: calls[0].url, body: undefined })
+    expect(main.textContent).toContain('Deleting')
+    calls[1].resolve({ status: 204, ok: true })
+    await settle()
+    expect(router.currentRoute.value.path).toBe('/' + resource)
+    expect(calls.at(-1).url).toBe('/api/' + resource)
+    calls.at(-1).resolve(response([]))
+    await settle()
+    expect(main.textContent).toContain('deleted')
+    expect(main.querySelector('dl')).toBeNull()
+  })
+
+test.each([
+  ['artists', artist, 409, 'An event'], ['events', event, 409, 'A ticket'],
+  ['artists', artist, 401, 'session'], ['artists', artist, 403, 'Administrator'],
+  ['tickets', ticket, 500, 'retrying'], ['tickets', ticket, 0, 'retrying']
+])('failed %s deletion (%i response) keeps the detail', async (resource, row, status, message) => {
+  const { button, calls, main } = await openDelete(resource, row)
+  button('Confirm delete').click()
+  await settle()
+  if (status) calls[1].resolve(response(null, status))
+  else calls[1].reject(new Error('private'))
+  await settle()
+  expect(main.querySelector('[role=alert]').textContent).toContain(message)
+  expect(main.querySelector('dd').textContent).toBe(id)
+  expect(main.textContent).not.toContain('deleted')
+  expect(calls).toHaveLength(2)
+})
+
+test('404 deletion refreshes the missing detail and offers a list link', async () => {
+  const { button, calls, main } = await openDelete()
+  button('Confirm delete').click()
+  await settle()
+  calls[1].resolve(response(null, 404))
+  await settle()
+  calls[2].resolve(response(null, 404))
+  await settle()
+  expect(main.textContent).toContain('Record not found')
+  expect(main.querySelector('a').getAttribute('href')).toBe('/artists')
+})
+
+test('same-account claim refresh during deletion preserves navigation after 204', async () => {
+  const { auth, button, calls, main, router } = await openDelete()
+  button('Confirm delete').click()
+  await settle()
+  auth.admin = false
+  auth.rolePending = true
+  await nextTick()
+  expect(main.querySelector('button')).toBeNull()
+  auth.admin = true
+  auth.rolePending = false
+  await nextTick()
+  calls[1].resolve({ status: 204, ok: true })
+  await settle()
+  expect(router.currentRoute.value.path).toBe('/artists')
+})
+
+test('late delete cannot redirect a different detail', async () => {
+  const { button, calls, router, main } = await openDelete()
+  button('Confirm delete').click()
+  await settle()
+  await router.push('/artists/other')
+  await settle()
+  calls[1].resolve({ status: 204, ok: true })
+  await settle()
+  calls.at(-1).resolve(response({ ...artist, id: 'other' }))
+  await settle()
+  expect(router.currentRoute.value.path).toBe('/artists/other')
+  expect(main.querySelector('dd').textContent).toBe('other')
+  expect(main.textContent).not.toContain('deleted')
+})
 
 test.each([
   ['artists', artist, artist.name, [id, artist.name]],
@@ -90,6 +194,7 @@ test.each([
   await settle()
   const values = [...detail.main.querySelectorAll('dd')].map(node => node.textContent)
   expect(values.slice(0, fields.length)).toEqual(fields)
+  expect(detail.main.querySelector('button')).toBeNull()
   if (resource === 'events') {
     expect([...detail.main.querySelectorAll('a')].map(a => a.textContent)).toEqual(row.artistIds)
   }

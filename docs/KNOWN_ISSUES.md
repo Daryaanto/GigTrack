@@ -3,6 +3,9 @@ Browser checks verified empty lists, missing details and loading and error state
 
 ## Open
 
+- `KI-dashboard-event-sorting-1` (Windows tooling) — The sandboxed npm 10 offline clean install failed with permission and argument errors. The isolated retry with Node 22.18.0, npm 8.19.4 and `ci --include=optional` succeeded for both packages, with a Faker npm engine warning and dependency deprecation warnings. See the [test report](../work/done/dashboard-event-sorting/test-report.md#automated-tests).
+- `KI-dashboard-event-sorting-2` (display limits) — The dashboard's independent collection reads can reflect different snapshots during concurrent changes. A dashboard left open over midnight uses the previous reference date until the next event read or re-entry.
+
 - `KI-validation-feedback-1` (Windows tooling) — The npm wrapper selected Node 22.11 and the install omitted the Windows Rolldown binding. [Round 2](../work/done/validation-feedback/test-report.md#automated-tests) succeeded with Node 22.18.0 invoking `npm-cli.js` directly and `ci --include=optional` for both packages.
 - `KI-validation-feedback-2` (low) — Clean installs still report the transitive `uuid` and `whatwg-encoding` warnings tracked in `KI-firestore-setup-1` and `KI-vue-foundation-1`. Tests and build passed.
 - `KI-validation-feedback-3` (coverage limitation) — [Chromium checks](../work/done/validation-feedback/test-report.md#exploratory-checks) covered keyboard focus and linked messages in both themes at 360 and 1280 pixels with disposable emulators. Screen-reader announcements, other browser engines and live cloud configuration remain unverified.

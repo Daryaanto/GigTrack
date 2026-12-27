@@ -231,10 +231,11 @@ node --env-file=api/.env api/scripts/seed-cloud.js --confirm-cloud '<approved-pr
 
 Append the same [generator options](#seed-sample-records) to both commands. The CLI validates deterministic data, skips exact matches and stops before writing on any conflict. It creates missing artists, events and tickets in that order, never overwriting or deleting documents. Batches of up to 500 commit independently. After interruption, repeat the dry run with identical options and review the result before resuming. Do not overwrite conflicting records. The emulator seed command remains local only.
 
-## Planned Features
+## Dashboard and event sorting
 
-- Event filtering and sorting
-- Dashboard and spending statistics
+Sign in and open **Dashboard** to see counts for artists, events, concerts, festivals, ticket entries, upcoming events and past events. Today counts as upcoming in your browser's local calendar. The dashboard links to the five nearest upcoming events and to all three catalogs. If a catalog request fails, use its **Retry** button.
+
+On **Events**, use **Sort events** to order the list by date, name, type or venue in either direction. The default is earliest date first. The selection survives navigation and catalog edits in the current session. Reloading or signing out restores the default.
 
 ## Technology Stack
 

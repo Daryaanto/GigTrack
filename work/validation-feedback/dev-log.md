@@ -2,7 +2,7 @@
 task: validation-feedback
 artifact: dev-log
 plan_version: 1
-round: 1
+round: 2
 status: done
 ---
 
@@ -51,6 +51,14 @@ status: done
 - Review notice consumption during navigation and same-account claim resolution. No plan deviations.
 - Node 22.18 isolated runs passed 81 API tests and 193 web tests with one conditional skip each. Build passed. The separately enabled mounted read-ui.js test passed on disposable demo-gigtrack Auth and Firestore via firebase.cmd emulators:exec. Both emulators stopped. No cloud writes.
 
+## Increment 5 — Round 2, F1
+
+- Commit 609ae1a — Preserve uncertain write feedback during administrator claim refresh. One production file, 14 additions and two deletions, zero new dependencies.
+- web/src/api.js waits for pending role resolution after fetch or decoding rejection, then rechecks cancellation and authorization before reporting uncertainty.
+- web/test/CatalogForms.test.js adds two mounted T2 cases for retained drafts, catalog inspection and one POST after a restored role. web/test/Api.test.js adds three T4 cases for revocation, identity change and abort.
+- Review the ordering of cancellation and privilege checks after awaiting a claim refresh. No plan deviations.
+- Isolated Node 22.18 npm runs passed 81 API tests and 198 web tests with one conditional skip per suite. Production build and whitespace checks passed.
+
 ## Commands
 
 Verification in a temporary copy with tracked example fixtures and disposable demo settings. No lint script exists.
@@ -68,4 +76,4 @@ Use the project-recommended Node 22.18 runtime. The initial isolated run on 22.1
 
 The mounted integration command was `firebase.cmd emulators:exec --only 'auth,firestore' --project demo-gigtrack "node api/integration/read-ui.js"` with the demo settings from the plan. It uses jsdom. Browser keyboard, native number input and theme checks remain open for Task Testing.
 
-Next after the student commits both development artifacts is independent code review round 1 against approved plan v1 and implementation commits 64b932d through a9715f6.
+Review round 1 at ea9a2e9 requested F1. Development round 2 addressed the uncertain write outcome during same-account claim refresh in 609ae1a. Independent review round 2 follows the development log commit.

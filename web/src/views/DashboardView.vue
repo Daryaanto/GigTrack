@@ -1,22 +1,7 @@
 <script setup>
-import { computed, ref } from 'vue'
-import { localDay, summarizeEvents } from '../dashboard.js'
-import { useRead } from '../useRead.js'
+import { useDashboard } from '../useDashboard.js'
 
-function collection(resource, label) {
-  const attempt = ref(0)
-  const result = useRead({ resource }, () => attempt.value)
-  return {
-    resource, label,
-    get state() { return result.value },
-    retry() { attempt.value++ },
-  }
-}
-
-const events = collection('events', 'All events')
-const collections = [collection('artists', 'Artists'), events, collection('tickets', 'Tickets')]
-const summary = computed(() => events.state.kind === 'list'
-  ? summarizeEvents(events.state.rows, localDay()) : undefined)
+const { collections, summary } = useDashboard()
 
 function eventLabel(row) {
   return row.name.trim() || row.id.trim() || encodeURIComponent(row.id)
@@ -41,7 +26,7 @@ function eventLabel(row) {
           <dl>
             <div>
               <dt>Total {{ item.resource === 'tickets' ? 'ticket entries' : item.resource }}</dt>
-              <dd>{{ item.state.rows.length }}</dd>
+              <dd>{{ item.state.total }}</dd>
             </div>
             <template v-if="item.resource === 'events'">
               <div><dt>Concerts</dt><dd>{{ summary.concerts }}</dd></div>
@@ -50,7 +35,7 @@ function eventLabel(row) {
               <div><dt>Past</dt><dd>{{ summary.past }}</dd></div>
             </template>
           </dl>
-          <p v-if="!item.state.rows.length" role="status">No {{ item.resource }} yet.</p>
+          <p v-if="!item.state.total" role="status">No {{ item.resource }} yet.</p>
         </template>
       </section>
     </div>

@@ -1,15 +1,17 @@
 import { parsePage, InvalidPage } from './pagination.js'
 import { eventOrderMode } from './event-order.js'
+import { readDashboard } from './dashboard.js'
+import { isCalendarDate } from './record-values.js'
 import { Router } from 'express'
 import { isValidId, readRecords } from './read-records.js'
 
-async function boundedRead(read, collection, id, timeoutMs, page) {
+async function boundedRead(read, timeoutMs) {
   let timer
   try {
     const deadline = new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error('Read timeout')), timeoutMs)
     })
-    return await Promise.race([read(collection, id, page), deadline])
+    return await Promise.race([read(), deadline])
   } finally {
     clearTimeout(timer)
   }
@@ -18,6 +20,20 @@ async function boundedRead(read, collection, id, timeoutMs, page) {
 export function createReadRouter(authenticate, read = readRecords, timeoutMs = 10_000) {
   if (typeof authenticate !== 'function') throw new TypeError('Authentication required')
   const router = Router()
+  router.get('/api/dashboard', authenticate, async (req, res) => {
+    const { today } = req.query
+    if (Object.keys(req.query).length !== 1 || !isCalendarDate(today)) {
+      return res.status(400).json({ error: 'Invalid dashboard date' })
+    }
+    if (eventOrderMode() !== 'ready') {
+      return res.status(503).json({ error: 'Event ordering unavailable' })
+    }
+    try {
+      res.set('Cache-Control', 'no-store').json(await boundedRead(() => readDashboard(today), timeoutMs))
+    } catch {
+      res.status(500).json({ error: 'Read failed' })
+    }
+  })
   for (const collection of ['artists', 'events', 'tickets']) {
     const path = `/api/${collection}`
     // Avoid Express decoding a malformed route parameter before authentication.
@@ -34,7 +50,7 @@ export function createReadRouter(authenticate, read = readRecords, timeoutMs = 1
         if (page && collection === 'events' && eventOrderMode() !== 'ready') {
           return res.status(503).json({ error: 'Event ordering unavailable' })
         }
-        const result = await boundedRead(read, collection, id, timeoutMs, page)
+        const result = await boundedRead(() => read(collection, id, page), timeoutMs)
         if (result === null) {
           return res.status(404).json({ error: 'Record not found' })
         }

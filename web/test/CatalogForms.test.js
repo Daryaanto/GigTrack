@@ -17,6 +17,7 @@ async function mount(path, admin = true) {
   auth.admin = admin
   const router = createAppRouter(pinia, createMemoryHistory())
   const host = document.createElement('div')
+  document.body.append(host)
   const find = selector => host.querySelector('main ' + selector)
   let artist = { id: 'seed', name: ' Original ' }
   const writes = vi.fn(async (url, options) => {
@@ -35,6 +36,7 @@ async function mount(path, admin = true) {
   app.mount(host)
   onTestFinished(() => {
     app.unmount()
+    host.remove()
     disposePinia(pinia)
     vi.unstubAllGlobals()
   })
@@ -294,6 +296,28 @@ test('a late save refreshes catalog data without redirecting a remounted form', 
   await vi.waitFor(() => expect(catalog.pending).toBe(false))
   expect(find('input').value).toBe('')
   expect(router.currentRoute.value.path).toBe('/artists/actions/new')
+})
+
+test.each(['Save', 'Cancel'])('%s keeps focus stable on primary mouse down and acts on click', async action => {
+  const { find, fill, router, writes } = await mount('/artists/actions/new')
+  fill('   ')
+  find('input').focus()
+  const button = find(action === 'Save' ? 'button[type=submit]' : '.actions button[type=button]')
+  const down = new MouseEvent('mousedown', { button: 0, bubbles: true, cancelable: true })
+  button.dispatchEvent(down)
+  expect(down.defaultPrevented).toBe(true)
+  expect(document.activeElement).toBe(find('input'))
+  expect(find('[role=alert]')).toBeNull()
+  expect(router.currentRoute.value.path).toBe('/artists/actions/new')
+  button.click()
+  if (action === 'Save') {
+    await nextTick()
+    expect(find('[role=alert]').textContent).toMatch(/name/)
+    expect(find('input').getAttribute('aria-describedby')).toBe('name-error')
+  } else {
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/artists'))
+  }
+  expect(writes).not.toHaveBeenCalled()
 })
 
 test('name validation begins on blur and resets between records and modes', async () => {

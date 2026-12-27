@@ -137,8 +137,9 @@ async function save() {
         </template>
         <p v-if="noChanges" role="alert">No changes to save.</p>
         <div class="actions">
-          <button type="submit" :disabled="choicesMissing">Save</button>
-          <button type="button" @click="cancel">Cancel</button>
+          <!-- Keep focus on the field until click so blur feedback cannot move the pointer target. -->
+          <button type="submit" :disabled="choicesMissing" @mousedown.left.prevent>Save</button>
+          <button type="button" @mousedown.left.prevent @click="cancel">Cancel</button>
         </div>
       </fieldset>
       <p v-if="saving" role="status">Saving…</p>

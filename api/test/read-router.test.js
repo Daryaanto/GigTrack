@@ -13,6 +13,9 @@ import { createAuthentication } from '../src/authentication.js'
 const authenticate = createAuthentication(async token => ({ uid: 'reader', admin: token === 'admin' }))
 
 test('pagination authenticates first and preserves legacy list reads', async t => {
+  const original = process.env
+  t.after(() => { process.env = original })
+  process.env = { ...original, EVENT_ORDER_MODE: 'key-writing' }
   const result = { items: [], pagination: { hasMore: false, nextCursor: null } }
   const read = t.mock.fn(async (collection, id, page) => page ? result : [])
   const check = await listen(t, express().use(createReadRouter(authenticate, read)))
@@ -26,6 +29,11 @@ test('pagination authenticates first and preserves legacy list reads', async t =
   await check('/api/events', 200, [])
   assert.equal(read.mock.calls[0].arguments[2].limit, 20)
   assert.equal(read.mock.calls[1].arguments[2].limit, 100)
+  process.env.EVENT_ORDER_MODE = 'ready'
+  await check('/api/events?page=1&sort=venue:desc,type:asc', 200, result)
+  assert.deepEqual(read.mock.calls.at(-1).arguments[2].order, [
+    { field: 'venue', direction: 'desc' }, { field: 'type', direction: 'asc' },
+  ])
 })
 
 async function listen(t, target) {

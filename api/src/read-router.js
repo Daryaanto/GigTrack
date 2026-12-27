@@ -1,4 +1,5 @@
 import { parsePage, InvalidPage } from './pagination.js'
+import { eventOrderMode } from './event-order.js'
 import { Router } from 'express'
 import { isValidId, readRecords } from './read-records.js'
 
@@ -30,8 +31,7 @@ export function createReadRouter(authenticate, read = readRecords, timeoutMs = 1
 
       try {
         const page = parsePage(collection, id, req.originalUrl)
-        // TODO(TD-infinite-scroll-1) Enable event queries after the key migration gate.
-        if (page && collection === 'events') {
+        if (page && collection === 'events' && eventOrderMode() !== 'ready') {
           return res.status(503).json({ error: 'Event ordering unavailable' })
         }
         const result = await boundedRead(read, collection, id, timeoutMs, page)

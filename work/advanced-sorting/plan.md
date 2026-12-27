@@ -1,9 +1,9 @@
-﻿---
+---
 task: advanced-sorting
 artifact: plan
-version: 1
+version: 2
 scope_version: 1
-answers_critique_round: 0
+answers_critique_round: 1
 ---
 
 # Task 11 implementation plan
@@ -29,7 +29,7 @@ Task 10.b sorts a copy of the complete validated Events response in ReadView.vue
 
 ## Increment 1 — comparison and validation
 
-- Extend the existing sorting module. Represent a configuration as an ordered array of pairs with field and direction properties. Use date, name, type and venue with asc or desc. Validate the entire input once before sorting, checking shape, length, allowed values and field uniqueness. Array position is the only priority.
+- Extend the existing sorting module. Represent a configuration as an ordered array of pairs with field and direction properties. Use date, name, type and venue with asc or desc. Validate the entire input once before sorting, checking shape, length, allowed values and field uniqueness. Validate each index so a sparse array cannot skip a criterion. Array position is the only priority.
 - Preserve the existing English accent-sensitive, case-insensitive collator for names and venues and raw ISO comparison for dates. Define concert before festival explicitly. Once all criteria tie, compare IDs in ascending raw string order regardless of the configured directions. Return a fresh array containing the same records.
 - Default to one Date, Earliest first criterion for invalid input at the sorting boundary. For this increment only, translate Task 10.b option keys to one-item arrays in the existing sortEvents entry point and keep its existing exports compatible with ReadView.vue and the catalog store. Use one comparator for both inputs.
 
@@ -52,11 +52,11 @@ return compare(left.id, right.id)
 
 | ID | Coverage | Scope |
 | --- | --- | --- |
-| T1 | EventSort.test.js verifies the eight single choices, default, two through four criteria, controlled ties at every priority, mixed directions, reordering, explicit types, ISO dates, case and accents, raw ID ties, invalid candidates, empty and singleton inputs, and source identity and non-mutation. | R1, R3, R4 |
+| T1 | EventSort.test.js verifies the eight single choices, default, two through four criteria, controlled ties at every priority, mixed directions, reordering, explicit types, ISO dates, case and accents, raw ID ties, invalid candidates including sparse arrays, empty and singleton event inputs, and source identity and non-mutation. | R1, R3, R4 |
 | T2 | CatalogStore.test.js verifies rejecting malformed, duplicate, empty, unsupported and excessive criteria, immutable detached storage, default reset and retention on invalidation. | R3, R5 |
 | T3 | ReadView.test.js mounts both roles with mocked API and verifies all editor interactions, allowed options, disabled boundaries, focus, exact DOM order, immediate changes without refetch, refresh and detail navigation, loading/error/empty states, identity changes and admin controls. Existing AuthNavigation and Dashboard suites cover route protection and independent ordering. | R1–R7 |
-| T4 | ReadIntegration.test.js runs through api/integration/read-ui.js against disposable emulators. Create tied event fixtures as Admin through the existing flow, check persisted retrieval and priority order for a User, exercise mixed directions and Admin CRUD including edits of all four fields, and check Dashboard order. Use deliberately ordered expected IDs or names and existing cleanup. | R2, R4–R6, R8 |
-| T5 | Full API and frontend regression suites, production build and existing isolated emulator scripts. Recheck keyboard operation, focus, 360 px and desktop widths and both themes in the existing Chromium workflow if available. Record mounted DOM and real-browser evidence distinctly. | R6–R8 |
+| T4 | ReadIntegration.test.js runs through api/integration/read-ui.js against disposable emulators. Create tied events through the Admin API, record every successful POST ID immediately in a dedicated Set and cover them with an outer finally that attempts every deletion, surfacing cleanup failures. Preserve the existing one-per-resource linked CRUD tracker and its child-first cleanup. Create extra events using fixture artists and no dependent tickets. Remove IDs from the Set only after confirmed deletion. Verify persisted retrieval and priority order for a User, mixed directions, and Admin CRUD including edits of all four fields. Use explicit expected event link IDs for both Events and the independent Dashboard preview. | R2, R4–R6, R8 |
+| T5 | Full API and frontend regression suites, production build and existing isolated emulator scripts. Run real Chromium through the Task 10 browser workflow (archived test report, E3–E5), using loopback Express, Vite and disposable emulators. At 360 px and desktop widths in both themes, configure all four rows with the keyboard, check Add/Remove and Up/Down focus, visible focus and page overflow, and confirm the DOM order. Reload with the same account still signed in and verify the preference is back to Date, Earliest first. Record browser evidence separately from mounted DOM evidence. If Chromium cannot run, record the exact blocker and each affected criterion as pending student verification with GUI steps. Do not mark an unexecuted criterion as passed. | R6–R8 |
 | T6 | Dev log and test report document the data contract, default, persistence, implementation and budgets, pagination and graphical verification with temporary record cleanup. | R8, R9 |
 
 Run focused Vitest from web with `npm test -- test/EventSort.test.js test/CatalogStore.test.js test/ReadView.test.js`. For regression, run `node --test --test-concurrency=1` from api, `npm test` and `npm run build` from web, and the offline seed test separately with GIGTRACK_SEED_OFFLINE=1. Use a copy with tracked inputs and no local environment files or inherited cloud credentials. Use the existing serial `firebase emulators:exec --only 'auth,firestore' --project demo-gigtrack "node api/<entry>"` workflow for scripts/check-firestore.js and integration/auth.js, firestore-rules.js, write-records.js, write-api.js, read-api.js, read-ui.js and the full, recovery and browse seed runs. Reuse the archived Task 10 tooling fallback if needed. Record actual commands, test counts, skips and any unavailable checks under TEST-1.
@@ -68,3 +68,9 @@ Keep sorting client-side because the authenticated Events endpoint already retur
 ## Budget and handoff
 
 Increment 1 is estimated at 90 changed production lines in one file. Increment 2 is estimated at 235 changed production lines across four files. Count additions plus deletions and split before implementation if an increment is projected over budget. Keep artifact and implementation commits separate. The student performs all Git writes. Plan critique must run independently before development, and independent code review and testing gate the student verification handoff. Final documentation and GitOps follow separately.
+
+## Changes since version 1
+
+- C1 — Added separate failure-safe tracking for each extra fixture ID and preserved existing linked CRUD cleanup.
+- C2 — Required the four-row keyboard and layout scenario in real Chromium and a same-account reload check. Added an explicit pending status and student verification path for any blocked browser checks.
+- Added sparse-array validation coverage and explicit expected Dashboard preview links.

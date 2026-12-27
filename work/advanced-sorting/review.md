@@ -1,34 +1,39 @@
 ---
 task: advanced-sorting
 artifact: review
-round: 1
+round: 2
 plan_version: 2
-reviewed_commit: 8253a80
-verdict: changes-requested
+reviewed_commit: 2c2e3c3
+verdict: approved
 ---
 
-# Advanced sorting code review, round 1
+# Advanced sorting code review, round 2
 
 ## Reviewed
 
-- `git diff main...8253a80` covers 14 files, with 706 insertions and 93 deletions. The branch and working tree met the review preconditions, and the diff passed Git's whitespace check.
-- Compared Git blob hashes for all eight changed source and test files against the isolated test copy. All matched. The test copy used installed dependencies and no active local environment files. The test and build processes cleared inherited Firebase, Firestore, Google, GigTrack and Vite settings.
+- `git diff main...2c2e3c3` covers 15 files, with 787 insertions and 93 deletions. The branch and working tree met the review preconditions. The diff passed Git's whitespace check.
+- Git blob hashes for all eight changed source and test files matched the isolated test copy. Test and build processes cleared inherited Firebase, Firestore, Google, GigTrack and Vite settings.
 - Production build passed with 74 modules using `node node_modules/vite/bin/vite.js build`. The frontend regression run using `node node_modules/vitest/vitest.mjs run --maxWorkers=2` passed 241 tests and skipped the opt-in mounted emulator test.
 - The API regression run using `node --test --test-concurrency=1` passed 81 tests and skipped the opt-in offline seed test.
-- GigTrack configures no lint command. The dev log records separate passing offline seed and mounted emulator checks. This review did not rerun those opt-in suites or the real-browser checks.
+- GigTrack configures no lint command. The dev log records a separate offline seed pass. I inspected the development emulator log for the fix and left a fresh emulator run and real-browser checks to task-testing.
 
 ## Increments
 
 | Increment | Commit | Plan step | Notes |
 | --- | --- | --- | --- |
 | 1 | `ee36481` | Comparison and validation | Preserves all single-option behavior through the temporary adapter. Tests verify independent directions, ties through every priority, raw ID order and source identity. |
-| 2 | `6bd5ed3` | Pinia and Events controls | Removes the temporary adapter and ties the native editor and computed order to one validated preference. Reviewed detachment, invalid updates, auth generation reset, same-account refresh, focused actions, request behavior and Dashboard isolation. The integration cleanup has finding F1. |
+| 2 | `6bd5ed3` | Pinia and Events controls | Removes the temporary adapter and ties the native editor and computed order to one validated preference. Reviewed detachment, invalid updates, auth generation reset, same-account refresh, focused actions, request behavior and Dashboard isolation. |
+| Fix | `83bebf4` | F1, T4 fixture cleanup | Tracks Events POST results before client validation, preserves the linked CRUD tracker, and verifies cleanup after the client's role changes. |
 
 ## Findings
 
-| ID | Severity | Location | Finding | Rule | Required change |
-| --- | --- | --- | --- | --- | --- |
-| F1 | Major | `web/test/ReadIntegration.test.js:92`, `:228`, `:279` | The request interceptor stops tracking POSTs during the advanced scenario. The dedicated Set gets the ID only after `catalog.create` returns client-validated success. If a committed 201 response includes an ID and an invalid event projection, the client rejects it and the test fails before registering the new document for cleanup. The parent fixture helper only knows its own fixture references. A failed Admin restoration also stops cleanup before deletion attempts. | TEST-1, T4, critique C1 | Register each advanced Event ID from the cloned 201 response before browser validation, retain the separate linked CRUD tracker, and ensure the cleanup handles recovery of Admin authorization and surfaces failures for all tracked IDs. |
+No new findings.
+
+## Previous findings
+
+| ID | Status | Evidence |
+| --- | --- | --- |
+| F1 | Resolved | The fetch interceptor records each extra Event ID from the cloned 201 response before returning it to client validation. Cleanup keeps emulator Admin authorization obtained before the role transition, starts one bounded request per tracked ID, and reports rejected attempts together. The test deliberately gives the client an invalid projection for a committed Event, confirms a persisted read by ID, revokes the active account's Admin claim, and confirms that only the original fixture IDs remain. The development log for the disposable Auth and Firestore run shows the committed Event read, its 204 deletion, the expected 404 for the Event already deleted by the normal flow, and one mounted test passed. |
 
 ## Tech debt
 
@@ -37,4 +42,4 @@ verdict: changes-requested
 
 ## Decision
 
-Changes requested. Return F1 to task-development before task-testing.
+Approved. Next is task-testing.

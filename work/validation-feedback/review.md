@@ -1,31 +1,34 @@
 ---
 task: validation-feedback
 artifact: review
-round: 2
+round: 3
 plan_version: 1
-reviewed_commit: ba7fb8d
+reviewed_commit: 6ce5a97
 verdict: approved
 ---
 
-# Code review: validation-feedback, round 2
+# Code review: validation-feedback, round 3
 
 ## Reviewed
 
-- `git diff main...ba7fb8d` covered 23 files, +1039 / -92 lines. The validation-feedback branch was clean, the development log was done and the whitespace check passed.
-- I compared 87 tracked files from the API, web app and Firebase configuration with the isolated copy. All hashes matched. Private environment files and credentials were excluded.
-- The parent agent launched the dedicated round 2 rerun. I inspected review2api.log, review2web.log and review2build.log. Node reported 81 passes, Vitest reported 198 passes and each had one skip and zero failures. The production build passed with 68 modules. No lint command exists. Separate emulator, browser and cloud checks are outside these results.
+- `git diff main...6ce5a97` covered 24 files, +1197 / -94 lines. The task branch was clean, the development log was done and the whitespace check passed.
+- I verified SHA-256 matches for 90 tracked API, web and Firebase files in the isolated copy, including the three public example fixtures. No private environment files were needed.
+- The parent agent launched the dedicated round 3 runs. I inspected `review3-api.log`, `review3-web.log` and `review3-build.log`. Node reported 81 passes and Vitest 201 passes, each with one conditional skip and zero failures. The web production build passed with 68 modules. No lint command exists.
+- I checked `ft2.mjs` and `review3-browser.log` separately. Headless Chromium 140 used local Express and disposable demo-gigtrack Auth and Firestore. The scenario passed, including both restrictive deletes and child-first cleanup with empty collections. This review did not run the full Task Testing matrix, manual screen-reader checks or cloud verification.
 
 ## Increments
 
 | Increment | Commit | Plan step or finding | Notes |
 | --- | --- | --- | --- |
-| 1 | `64b932d` | 1. Collect validation results | Conforms. Checks complete prices, dates, selection availability and partial updates. |
-| 2 | `093bf0a` | 2. Integrate accessible fields | Conforms. Mounted tests check timing, linked errors, focus and reset. |
-| 3 | `aa20d5f` | 3. Recover from failures | Preserves the HTTP contract and refreshes related choices after rejection. Increment 5 addresses F1. |
-| 4 | `a9715f6` | 4. Coordinate feedback across routes | Notice ownership, dismissal, interrupted navigation and the nine mounted operation checks match the plan. |
-| 5 | `609ae1a` | F1 | Both failure paths wait for pending claims and then check cancellation before authorization. |
+| 1 | `64b932d` | 1. Collect validation results | Checks text, dates, numeric values and full-list membership before building partial updates. |
+| 2 | `093bf0a` | 2. Integrate accessible fields | Touch and submission timing, linked errors, focus and reset match the plan after increments 6 and 7. |
+| 3 | `aa20d5f` | 3. Recover from failures | Preserves drafts, rechecks relationships after rejection and offers inspection for uncertain writes. Increment 5 addresses F1. |
+| 4 | `a9715f6` | 4. Coordinate feedback across routes | Guards notice ownership, dismissal, pending actions and interrupted navigation. The mounted integration covers all nine notices. |
+| 5 | `609ae1a` | F1 | Rechecks cancellation and authorization after pending claims resolve. |
+| 6 | `f564484` | FT1 | Checks native validity on bubbling input after the control updates its model. Mounted tests verify corrected PATCH bodies. |
+| 7 | `ec6e78f` | FT2 | Prevents primary mouse-down focus transfer on Save and Cancel while retaining click, submit and keyboard handling. |
 
-All five increments fit their budgets. No dependencies, backend changes or undocumented scope changes were introduced.
+All seven increments fit the production budgets. The largest changed 127 lines and the widest touched six production files. No dependency, backend, authorization policy or API contract changes were introduced.
 
 ## Findings
 
@@ -35,15 +38,17 @@ All five increments fit their budgets. No dependencies, backend changes or undoc
 
 ## Previous findings
 
-F1 (major, R6, R8, TEST-1) is fixed in `609ae1a`. In `web/src/api.js`, failedRequest preserves uncertainty when the same administrator regains access after a rejected fetch or unreadable success response. The two mounted CatalogForms cases verify retained input, inspection guidance and a single POST. Three Api cases verify denial on revocation and cancellation on identity change or abort.
+- F1 (major, R6, R8, TEST-1) remains fixed. Rejected fetch and JSON decoding during claim refresh retain the same administrator's draft and inspection guidance with one POST. Tests also cover revocation, changed identity and abort.
+- FT1 (blocker, R2, R4) is fixed. Chromium retained zero, blocked an incomplete exponent without creating a ticket and persisted exactly 12.75 after correction, 16.25 on first edit and 2024-02-29 on first date edit.
+- FT2 (major, R1, R11) is fixed. One click on Cancel left the focused blank artist form and one click on Save revealed linked feedback with focus on the name. All three edit forms passed focus, error association and action hit tests at 360 and 1280 pixels in both themes.
 
 ## Tech debt
 
-- Every placeholder has a corresponding TODO and debt entry. No placeholders were added.
+- No new placeholders require a TODO or debt row.
 - No findings were accepted as debt.
 
 ## Decision
 
-Approved. No open findings remain.
+Approved. Repeat Task Testing to replace the round 1 failure verdict with fresh evidence.
 
 Next: task-testing

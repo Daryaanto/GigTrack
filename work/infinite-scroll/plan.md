@@ -1,9 +1,9 @@
 ---
 task: infinite-scroll
 artifact: plan
-version: 3
+version: 4
 scope_version: 1
-answers_critique_round: 1
+answers_critique_round: 2
 status: ready-for-critique
 ---
 
@@ -27,7 +27,7 @@ Sources
 - [Firestore index overview](https://firebase.google.com/docs/firestore/query-data/index-overview)
 - [Firestore data ordering](https://firebase.google.com/docs/firestore/manage-data/data-types)
 - [ICU collation APIs](https://unicode-org.github.io/icu/userguide/collation/api.html)
-- [Official ICU4C 75.1 binaries and source](https://github.com/unicode-org/icu/releases/tag/release-75-1)
+- [Official ICU4C 74.2 binaries and source](https://github.com/unicode-org/icu/releases/tag/release-74-2)
 - [Koffi platform support](https://koffi.dev/)
 
 ## Architecture decision
@@ -58,10 +58,10 @@ The student approved bounded exact keys. Keep the public name and venue fields a
 
 ### Derive and verify indexed keys
 
-1. Use ICU4C 75.1, CLDR 45, English locale, secondary strength, normalization on, and case level off, with version-suffixed `ucol_open_75`, `ucol_setAttribute_75`, and `ucol_getSortKey_75` via exactly `koffi@3.5.1`. The comparison oracle is the unchanged Task 11 comparator on official Windows x64 Node 22.11.0, ICU 75.1 and CLDR 45. Feature mode requires an absolute `EVENT_ORDER_ICU_LIBRARY` path and asserts library, collation data, and reference sample compatibility at startup. The Node version identifies the comparison oracle. The application's existing Node compatibility and requirement for a newer Node version on the frontend remain in effect. An ICU library or data change requires a new key version and backfill.
-2. Provision at no cost from the upstream 75.1 release. On Windows x64 extract `icu4c-75_1-Win64-MSVC2022.zip` and point to `bin64/icuin75.dll` with its matching `icuuc75.dll` and `icudt75.dll`. On compatible Linux x64 use `icu4c-75_1-Fedora_Linux36-x64.tgz` and its matching `.so` files or build the pinned upstream source for that host. Keep libraries outside the repository. The Windows ZIP SHA-512 observed from the official GitHub asset is `597aa217cbb5c90bbf4cbade574263cca92e31923195baa7675ed5d9d98dfbf988c19bd5bdc8d0fa98df6b83f536d8f38b685b3b52bdbea8105c72c6174619a9`. The release's published SHA-512 manifest omits that Windows asset. The manifest lists the Fedora package hash as `66b43fbd8b247b645ffa4cae3ab1131d9594ce6fdfc86439a10ef00aeee72333f578808d39883890a976611149f1a329991e97a595a1923921442aefaed96273`. Linux binding and browser parity remain Development and Testing checks respectively. Windows downloaded only the upstream ZIP and manifest, with no executable or native module checked into the repo.
-3. Planning feasibility passed on Windows in two temporary probes. Both a C ABI check using Python ctypes and a Node/Koffi check loaded ICU `75.1.0.0` and passed 16,384 comparison signs each against Node's Task 11 collator. The probes called ICU on UTF-16 input with explicit code-unit length and compared returned bytes. Fixtures covered canonical equivalents, case, punctuation, numeric-looking names, accents, supplementary characters and embedded NUL. The default npm installer failed on this host. A temporary install with `--ignore-scripts --include=optional` supplied the working Windows prebuilt optional package. Add a clean-install check in increment B before bringing the dependency into the application.
-4. Require the exact pinned ICU/CLDR profile and parity against all committed fixtures in both the reference Node runtime and the project's Chromium browser verification. Include normalized equivalents and strings that tie until later sort criteria or ID. A difference in the reference or verification browser blocks enablement pending a revised profile or scope approval. Browser engines using different collation data are outside the verified parity matrix. The server remains the canonical ordering source for paginated data.
+1. The student selected the Task 11 browser, Chromium 140.0.7339.16, as the canonical reference. Compare with its English Intl.Collator at accent sensitivity. The archived Node 22.18.0 / ICU 77.1 comparator treats U+13430 and U+113E1 as tied. Chromium orders the first before the second. The server must follow Chromium here even when a later criterion or ascending ID would reverse that order on Node. Other ICU versions can differ on additional Unicode values.
+2. Pin ICU4C 74.2 with its matching data and `koffi@3.5.1`. Use `ucol_open_74` for English, configure secondary strength, normalization on and case level off via `ucol_setAttribute_74`, then call `ucol_getSortKey_74` with explicit UTF-16 length. Require an absolute `EVENT_ORDER_ICU_LIBRARY` path in keyed modes and check library version, collation data and reference samples at startup. Version the keys with this profile. A profile change requires a new version and backfill.
+3. Extract the upstream free `icu4c-74_2-Win64-MSVC2019.zip` outside the repository and load `bin64/icuin74.dll` with matching common and data DLLs. Observed Windows archive SHA-512 is `cecb8a2cb05d4ed59b4d2f06eeb24a102ee6f75db0cee1970aa5ca6865677234fa031c337fba83c493c372617ac6efb8467bd059e6a99e6fcb395508c12ab00d`. For compatible Linux x64 use the same release's `icu4c-74_2-Ubuntu22.04-x64.tgz` and matching shared libraries. Verify upstream release signatures when provisioning. Linux loading remains unverified. The temporary Windows install used prebuilt optional packages with `--ignore-scripts --include=optional` after the default installer failed. Check clean installation in increment B.
+4. The installed Chromium data archive contains the `icudt74l/` prefix. A temporary Windows Koffi probe loaded ICU 74.2.0.0 and compared byte-key ordering for 130 inputs against the actual headless Chromium 140.0.7339.16 comparator. All 16,900 ordered comparisons matched, including the disputed pair, accents, case, canonical equivalents, punctuation, embedded NUL, and supplementary characters. This is finite compatibility evidence. Commit a shared fixture in `api/test/fixtures/event-collation.json` with browser-derived expectations, exercise it in the API and Chromium checks and block readiness on mismatch. Use the browser oracle for all Unicode-sensitive full-order comparisons, including reversed ID ties across page boundaries. Never regenerate expected signs from the host Node runtime.
 5. Store name and venue keys as Firestore bytes of at most 1,024 bytes each. Encode the document ID into big-endian UTF-16 and split at 1,500 bytes into two ordered bytes fields. Always order both ID fields ascending. Fixed prefix length at the split preserves ordering even for short IDs and avoids adding an ID restriction. Explicitly verify worst-case index entry sizing including the document path and implicit `__name__`. Store a key schema version and generate indexes for type equality, each ordered field permutation, and the two tie-breaker fields. Keep generated key fields out of automatic single-field indexes unless needed by a query.
 6. Compute keys from the resulting record in the existing write transaction and only persist the public request fields plus server-derived keys. Keep seed writes deterministic and existing create-only conflict detection meaningful for legacy seed records. Preflight every existing event for projection, size, and key readiness before applying. Apply in resumable conditional batches while writes are paused or through version-checked updates. Verify exact coverage and source/key agreement before enabling paginated Events. Use environment/project guards and student authorization for real data operations. Roll back by disabling the readiness switch first, reverting the app if needed, and leaving inert fields in place until any separately authorized cleanup.
 
@@ -96,7 +96,7 @@ The student approved bounded exact keys. Keep the public name and venue fields a
 
 | Requirement | Evidence |
 | --- | --- |
-| R1–R3 | `api/test/pagination.test.js` covers sizes, duplicate and malformed keys, cursor scope and bounds, `limit + 1`, empty and exact pages. Extend `api/test/read-router.test.js` for two roles, auth-first validation, legacy responses and safe failures. `api/test/event-order.test.js` compares all 632 configurations and anchors against Task 11 over a deterministic fixture. `api/integration/pagination.js` tests type absent, first, middle and last, both directions, mixed Unicode ties, deleted anchors, and exact page boundaries against the emulator. |
+| R1–R3 | `api/test/pagination.test.js` covers sizes, duplicate and malformed keys, cursor scope and bounds, `limit + 1`, empty and exact pages. Extend `api/test/read-router.test.js` for two roles, auth-first validation, legacy responses and safe failures. `api/test/event-order.test.js` compares all 632 configurations and anchors against browser-derived Task 11 ordering over a deterministic fixture. `api/integration/pagination.js` tests type absent, first, middle and last, both directions, mixed Unicode ties, deleted anchors, and exact page boundaries against the emulator. |
 | R4–R5 | `web/test/CatalogPagination.test.js` covers observer creation/disconnect, auto-fill, manual fallback, errors and explicit retries, exhaustion, and stale responses after sorting, logout/account change, mutation, and unmount. Extend `web/test/ReadView.test.js` for normal entry points and protected rendering. |
 | R6–R7 | Extend `web/test/Relationships.test.js` and `web/test/DashboardView.test.js` for a selected parent beyond page 1, an independent local-day preview and refresh after writes. `api/integration/dashboard.js` compares preview and arithmetic with seeded totals and authenticated mutations, including a calendar boundary. |
 | R8–R9 | `api/test/firestore-indexes.test.js`, migration tests in `api/integration/pagination.js`, and extensions to existing seed and write suites cover versioned output, size, mode, PATCH and rollback invariants. Run independent critique/review, sandboxed browser checks, and student handoff. |
@@ -112,7 +112,7 @@ The student approved bounded exact keys. Keep the public name and venue fields a
 - D. Seed and migration tooling, about 275 lines across 5 files and no runtime dependency.
 - E. Dashboard aggregate route and client, about 225 lines across 6 files and no runtime dependency.
 - F. Catalog fetch state and infinite-scroll UI, about 285 lines across 7 files and no runtime dependency. Split wiring and UI if the implementation exceeds the budget. Keep legacy lists usable pending activation of event key readiness.
-- No production implementation or cloud operation has been run. Next, the student commits this plan, then an independent reviewer verifies the responses to critique round 1.
+- No production implementation or cloud operation has been run. Next, the student commits this plan, then an independent reviewer verifies the responses to critique round 2.
 
 ## Changes since version 1
 
@@ -125,3 +125,7 @@ The student approved bounded exact keys. Keep the public name and venue fields a
 - C3 specifies migration and writer modes, verification, rollback, and seed conflict handling.
 - C4 specifies generated line accounting, storage estimates and cloud inventory prerequisites.
 - C5 maps tests and commands to scope requirements and distinguishes query, emulator, browser, and production evidence.
+
+## Changes after critique round 2
+
+- C1 in critique commit `ac0742e` is addressed by the explicit Chromium decision, the pinned ICU 74.2 binding, browser comparison evidence and a regression fixture covering the known runtime divergence. The earlier ICU 75.1 and 77.1 probes are historical comparisons. Independent verification of version 4 is next.

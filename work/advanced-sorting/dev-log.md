@@ -2,7 +2,7 @@
 task: advanced-sorting
 artifact: dev-log
 plan_version: 2
-round: 1
+round: 2
 status: done
 ---
 
@@ -29,3 +29,11 @@ status: done
 - Budget is 232 changed production lines in four files. No runtime dependencies or scope deviations.
 - Checks with Node 22.18.0, using the same isolated dependencies as Increment 1. Focused Vitest passed 62. Full Vitest passed 241 with one emulator-backed case skipped. API passed 81 with the unchanged offline seed case skipped. Vite built 74 modules. The mounted integration passed separately against loopback demo-gigtrack Auth and Firestore after an approved retry of sandboxed emulator startup. The four additional events were removed and the emulators stopped. All eight changed source and test files matched the isolated copy by SHA-256. Git whitespace check passed.
 - Review focus is preservation of focus as row positions change, validation before updating the canonical configuration, and isolation of Dashboard ordering and session resets.
+
+## Fix round 2 — F1 temporary fixture cleanup
+
+- Commit 83bebf4 Make advanced sorting integration fixture cleanup failure-safe.
+- The mounted test tracks every successful extra Events POST from the cloned response before returning it to client validation. Linked CRUD keeps its existing tracker.
+- Cleanup attempts every tracked ID independently with authorization obtained from the disposable emulator while the test account is an administrator. A failed role transition cannot prevent the attempts. Failures are collected with per-record status.
+- The test confirmed a committed event whose simulated response was rejected by the client, revoked the test account's admin role, and verified cleanup of every extra event using persisted reads. It also covered the already-deleted fixture's 404 during cleanup.
+- The fix changed one test file, with zero production lines or runtime dependency changes. Full Vitest passed 241 with one emulator-backed case skipped. API passed 81 with the unchanged offline seed case skipped. The Vite build passed with 74 modules. The mounted integration passed separately against disposable loopback Auth/Firestore and both emulators stopped. The tested file matched the working tree by SHA-256 and Git whitespace checks passed.

@@ -1,7 +1,7 @@
 ---
 task: infinite-scroll
 artifact: scope
-version: 1
+version: 2
 status: confirmed
 branch: infinite-scroll
 roadmap_item: infinite-scroll
@@ -26,6 +26,10 @@ Let signed-in users browse Artists, Events, and Tickets through automatic increm
 | R7 | Preserve Dashboard behavior | Accurate totals and the independent upcoming preview match the existing local-day convention and refresh after mutations. |
 | R8 | Stay within the free tier | Versioned index requirements fit the documented unbilled quotas and emulator evidence is identified separately from cloud verification. |
 | R9 | Complete workflow gates | Independent critique and review, emulator regression tests, a build, and graphical verification instructions are recorded before the GitOps handoff. |
+| R10 | Single runtime after verified migration | With no EVENT_ORDER_MODE, all ordinary lists paginate, Dashboard uses aggregates, and real query errors produce safe retryable failures without array fallback. |
+| R11 | Maintain ordering metadata | Every event POST, merged PATCH and seed creation produces the pinned sort keys, and missing or incompatible ICU fails startup with a safe diagnostic. |
+| R12 | Safe transition | Remove runtime safeguards only after authorized cloud work, verified key coverage, ready indexes and successful cloud queries on the intended project. |
+| R13 | Repeat quality gates | Updated configuration examples, documentation and tests describe a single runtime and pass independent plan critique, code review and Task Testing before GitOps. |
 
 ## Out of scope
 
@@ -36,7 +40,7 @@ Let signed-in users browse Artists, Events, and Tickets through automatic increm
 | Approach | Benefits | Trade-offs | Decision |
 | --- | --- | --- | --- |
 | Direct composite ordering for each event sort | One bounded event query per page | 632 direction and priority configurations, including 576 with three or four user fields, exceed the free quota of 200 composite indexes. Raw strings also differ from Task 11 collation. | Ruled out |
-| Merge bounded concert and festival queries | Globally ordered pages with at most two streams and up to 78 event index definitions when always partitioning by type | Up to twice the page lookahead and additional index maintenance. Exact name, venue, and ID keys, legacy coverage, and migration need proof. | Proposed for Planning |
+| Merge bounded concert and festival queries | Globally ordered pages with at most two streams and 79 event index definitions plus one Dashboard preview | Up to twice the page lookahead and additional index maintenance. Existing data requires verified keys and indexes. | Selected |
 | Materialize a ranking for every sort | Single-index queries and bounded page reads | A separate row per configuration costs up to 632 derived writes per event, before removal or rebuild work. Packing keys into event documents instead faces index and document size limits. Both have higher maintenance complexity. | Reserve only if the partitioned approach fails feasibility checks |
 
 Sources
@@ -49,26 +53,28 @@ Sources
 
 ## Constraints and assumptions
 
-- The type partition count is based on the existing `concert` and `festival` domain. Within each partition, type compares equal. The global merge compares type at its original priority along with the other criteria. The 78 configurations are 6 single-field, 24 two-field, and 48 three-field combinations of name, date, and venue, all with ascending ID ties.
-- Task 11 uses English accent-sensitive, case-insensitive collation for names and venues and JavaScript string ordering for ID ties. Firestore orders strings by UTF-8 bytes and limits indexed field values. Lowercasing or truncating values would change the ordering. Current write validation has no event name or venue length cap.
-- Use an explicit paginated request mode for ordinary lists. Retain the legacy array response for existing consumers. Relationship forms can keep bounded-in-purpose full parent lookups to preserve native search and selection, with a documented scaling limit. Evaluate aggregate counts and a limited preview for Dashboard in Planning.
+- The type partition count is based on the existing `concert` and `festival` domain. Within each partition, type compares equal. The global merge compares type at its original priority along with the other criteria. The type-only index supplements 6 single-field, 24 two-field, and 48 three-field combinations of name, date, and venue, all with ascending ID ties.
+- Task 11 uses English accent-sensitive, case-insensitive collation for names and venues and JavaScript string ordering for ID ties. Firestore orders strings by UTF-8 bytes and limits indexed field values. Lowercasing or truncating values would change the ordering. The student selected Chromium 140 as the ordering reference and approved the bounded key approach. Each ICU 74.2 name and venue key must fit 1,024 bytes.
+- Use an explicit paginated request mode for ordinary lists. Retain the legacy array response for existing consumers. Relationship forms can keep bounded-in-purpose full parent lookups to preserve native search and selection, with a documented scaling limit. Dashboard uses aggregate counts and a five-event preview.
 - Separate implementation increments on `infinite-scroll` will target about 300 production lines, at most 10 production files, and at most one runtime dependency each. Exercise pagination and review using disposable emulators.
 
 ## Impact
 
 - API catalog reads, event writes and seeding if derived values are selected, Firebase index configuration, catalog and Dashboard views, auth and mutation invalidation, and test coverage. The event data path has the highest migration risk.
 
-## Planning feasibility gates
+## Transition and removal inventory
 
-- Demonstrate a compatible representation for exact collation and ID order within Firestore limits. If preserving currently supported data requires a new input restriction or a change in ordering semantics, stop for a scope decision.
-- Verify composite index definitions, cursor progress in both partitions, quota and storage estimates, and rollout and rollback with existing records before Development. Index counts here are design estimates, not deployment evidence.
+- Keep the current migration-capable build until the cloud gate passes. Inventory the intended database and reconcile existing definitions before deploying. Record separate authorization for cloud reads, index changes and document writes. Pause incompatible writers, verify migration coverage with zero pending or invalid events, check all required index states and exercise paginated Events and Dashboard before cleanup. Preserve unrelated indexes, rules and billing settings.
+- API after verification. Remove eventOrderMode and optional key generation from api/src/event-order.js, both readiness responses in api/src/read-router.js and the mode dependency in api/scripts/migrate-event-order.js. Keep mandatory ICU validation in config.js, atomic write integration, both seed paths, real query failure handling and the standalone tool's default preflight, exact target confirmation, conditional updates and verification. Retain the distinct emulator and cloud target guards.
+- Vue after verification. Remove the special 503 interpretation in web/src/api.js, array retry in stores/catalog.js, legacy flag and sort bypass in useCatalogRead.js, and local reordering and pagination suppression in views/ReadView.vue. Remove useDashboard.js collection fallback and retire production summarizeEvents and sortEvents where unused. Preserve localDay, sort controls, criteria validation, accessible retries and manual Load More. Keep any comparison oracle test-only.
+- Compatibility. Preserve bare authenticated list responses for documented callers, including artist and event lookup in CatalogFormView.vue. Keep detail, CRUD and authorization contracts. No ordinary catalog or Dashboard failure may issue a compensating full-collection request.
+- Verification. Replace mode-dependent mocks, configuration and seed expectations, migrate unkeyed emulator fixtures through the administrative tool, adapt native-key setup for child processes and validate all sorting, Dashboard, CRUD, stale-request and browser scenarios. Check 500 and 503 paths without fallback. Update api/.env.example and relevant startup, migration, rollback and architecture instructions for a stable ICU installation. Future deployments use the same runtime after database provisioning.
 
 ## Workflow state
 
-- Local and live remote `main` matched at `eb14405ca7147a0e24f5f3a1045da68493369d41`. Task 11 was merged and archived. No conflicting task artifacts or branch existed before the student created `infinite-scroll`.
-- The student confirmed the scope and authorized local investigation of derived order values during Planning. Cloud data changes and index deployment require separate authorization.
-- Next action is the student-controlled scope commit. After verifying it, proceed to `task-planning`.
+- Task 12 stays on infinite-scroll. Development round 2 is recorded in e6499bb. F1 and F2 await independent re-verification. Prior approval covered plan v4 and scope v1.
+- The student confirmed scope v2 for a single application runtime. Next, verify the student scope commit, revise plan v5 and repeat independent critique. Cloud operations require separate explicit authorization. Preserve safeguards until the cloud gate passes, then implement within normal increment budgets and repeat independent code review and Task Testing. Stop before GitOps and archiving.
 
 ## Open questions
 
-- None for scope confirmation. The feasibility gates above remain required before Development.
+- None about the desired end state. Cloud inventory, migration and production readiness remain unverified.

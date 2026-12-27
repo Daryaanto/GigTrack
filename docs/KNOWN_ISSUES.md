@@ -3,6 +3,10 @@ Browser checks verified empty lists, missing details and loading and error state
 
 ## Open
 
+- `KI-validation-feedback-1` (Windows tooling) — The npm wrapper selected Node 22.11 and the install omitted the Windows Rolldown binding. [Round 2](../work/done/validation-feedback/test-report.md#automated-tests) succeeded with Node 22.18.0 invoking `npm-cli.js` directly and `ci --include=optional` for both packages.
+- `KI-validation-feedback-2` (low) — Clean installs still report the transitive `uuid` and `whatwg-encoding` warnings tracked in `KI-firestore-setup-1` and `KI-vue-foundation-1`. Tests and build passed.
+- `KI-validation-feedback-3` (coverage limitation) — [Chromium checks](../work/done/validation-feedback/test-report.md#exploratory-checks) covered keyboard focus and linked messages in both themes at 360 and 1280 pixels with disposable emulators. Screen-reader announcements, other browser engines and live cloud configuration remain unverified.
+
 - `KI-frontend-crud-1` (low) — Clean installations reproduced the existing transitive `uuid` and `whatwg-encoding` deprecation warnings. Both installs and the build passed. See the [test report](../work/done/frontend-crud/test-report.md#known-issues-to-record).
 - `KI-frontend-crud-2` (coverage limitation) — Automated browser checks used resized desktop Chromium and disposable Firebase emulators. They do not establish physical-device behavior or cloud IAM. Repeat [E4](../work/done/frontend-crud/test-report.md#exploratory-checks) if the Firebase Auth warning changes height, class or placement.
 

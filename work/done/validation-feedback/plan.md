@@ -94,7 +94,7 @@ Add the field map and child interaction bindings above. Keep `submission` body/e
 
 Extend linkedCrud with a write counter to prove blank Save sends nothing. Before saving the first event, delete its selected temporary artist via authenticated apiWrite after the picker loads. Assert real 400, linked correction and intact draft. Create a replacement via apiWrite, refresh options via Retry (offer refresh on stale selection), select it and save. Use the replacement ID for later checks. Keep the existing created map synchronized for finally cleanup. Verify each operation notice once, persisted GETs, both conflicts, reverse-order deletion and regular User restrictions.
 
-Run relevant Vitest files per step and all suites at completion (TEST-1). Use a disposable clean copy without local env files or credentials. Apply the [Task 7 demo exports and serial loop](../done/api-validation-crud/pr.md#how-to-test) before tests. From repo root run:
+Run relevant Vitest files per step and all suites at completion (TEST-1). Use a disposable clean copy without local env files or credentials. Apply the [Task 7 demo exports and serial loop](../api-validation-crud/pr.md#how-to-test) before tests. From repo root run:
 
 ```powershell
 npm.cmd --prefix api test
@@ -112,7 +112,7 @@ foreach ($check in $checks) {
 }
 ```
 
-Run offline T12 with port 8080 free. Require successful exit for each command. Report actual counts and conditional skips separately from emulator runs. No lint script. Check keyboard traversal, focus visibility, error readability and wrapping in both themes at phone and desktop widths with the [Task 8 browser checks](../done/frontend-crud/test-report.md#exploratory-checks). Distinguish mounted assertions from executed browser checks and unexecuted student cloud verification.
+Run offline T12 with port 8080 free. Require successful exit for each command. Report actual counts and conditional skips separately from emulator runs. No lint script. Check keyboard traversal, focus visibility, error readability and wrapping in both themes at phone and desktop widths with the [Task 8 browser checks](../frontend-crud/test-report.md#exploratory-checks). Distinguish mounted assertions from executed browser checks and unexecuted student cloud verification.
 
 ## Placeholders and tech debt
 

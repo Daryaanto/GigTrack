@@ -18,7 +18,7 @@
 - [x] Task 7.b: `api-crud` ([PR #11](https://github.com/Daryaanto/GigTrack/pull/11))
 - [x] Task 8.a: `entity-form` ([PR #12](https://github.com/Daryaanto/GigTrack/pull/12))
 - [x] Task 8.b: `frontend-crud` ([PR #12](https://github.com/Daryaanto/GigTrack/pull/12))
-- [ ] Task 9: `validation-feedback`
+- [x] Task 9: `validation-feedback` ([PR #13](https://github.com/Daryaanto/GigTrack/pull/13))
 - [ ] Task 10.a: `dashboard`
 - [ ] Task 10.b: `event-sorting`
 

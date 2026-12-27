@@ -14,10 +14,12 @@ if (!(Test-Path api/.env)) { Copy-Item api/.env.example api/.env }
 Install the web dependencies, run the default Vitest suite and start Vite. Restart Vite and rebuild preview files after changing web settings.
 
 ```sh
-npm --prefix web ci
+npm --prefix web ci --include=optional
 npm --prefix web test
 npm --prefix web run dev -- --host 127.0.0.1
 ```
+
+On Windows, if Vite reports a missing Rolldown binding, check which Node executable npm uses. Running `npm-cli.js` explicitly with Node 22.18.0 and installing with `--include=optional` worked in [Task 9 testing](work/done/validation-feedback/test-report.md#known-issues-to-record).
 
 Open the URL Vite prints. Home, About, theme switching and missing-page recovery work independently. For Artists, Events and Tickets, follow the [local browsing setup](#browse-local-records).
 
@@ -114,7 +116,13 @@ Sign in as an administrator. Choose **Artists**, **Events** or **Tickets** and s
 
 For a quick local check, create an artist, a concert featuring that artist, then a ticket for that concert. Search artists by name and events by name, date or venue. A concert needs one artist. For a festival, select each performer and click **Add artist** until there are at least two distinct artists. Switching a multi-artist festival to a concert clears the lineup so you can choose one performer.
 
-**Save** opens the saved detail. **Cancel** returns without writing. If a selected record disappears, choose a replacement. If the connection fails during a save, check the catalog before retrying because the server may have committed the change.
+Fields show feedback when you leave them or complete a selection. If the draft is invalid, **Save** shows all current errors and moves focus to the first invalid field without sending a write. Messages update as you correct the draft. For example, try a price of zero, then enter 12.75. **Cancel** leaves without saving.
+
+While a save or deletion is pending, wait for the progress message to clear. A successful save opens the detail page and a successful deletion opens the list. Each shows one confirmation. Select **Dismiss** to clear it.
+
+- If the server rejects event or ticket input (400), GigTrack keeps the draft and refreshes the artist or event choices. Use **Retry** if loading fails. Replace unavailable selections and save again.
+- If GigTrack cannot confirm a save, open the catalog link in a new tab and sign in there if needed. Keep the draft open while you check whether the change took effect. Check the list after an uncertain deletion too. GigTrack never automatically repeats an uncertain write.
+- If the record is already gone, return to the list. If session verification fails, sign out and back in. Editing requires administrator access.
 
 On a detail page, select **Delete** and check the record shown. **Cancel** or Escape dismisses the confirmation. **Confirm delete** returns to the list on success. A linked record stays visible with an explanation if deletion is blocked. To clean up the example, delete the ticket, then the concert, then the artist. Nothing is deleted automatically from related collections.
 
@@ -192,12 +200,12 @@ Use only ASCII digits representing a value from 1 through 65535. An empty or inv
 
 Stop manual services first. Use a disposable checkout with both packages installed, no local overrides or cloud credentials, and empty emulators. Follow the [PowerShell setup, port checks and serial test loop](work/done/authentication/test-report.md#reproduction-and-manual-demonstration). Run each suite on fresh Auth and Firestore instances. Stop on port reassignment, missing rules or a nonzero exit.
 
-- `read-api` checks protected HTTP reads. `read-ui` mounts Vue against Express and both emulators, checks regular-user access, then creates, edits and deletes linked records as an administrator. It verifies persistence and blocked parent deletions. Seed browsing runs the mounted read checks separately.
+- `read-api` checks protected HTTP reads. `read-ui` mounts Vue against Express and both emulators, checks regular-user access, then creates, edits and deletes linked records as an administrator. It checks that invalid input sends no write, replaces a missing artist after a server rejection and verifies persistence, blocked parent deletions and all nine success notices. Seed browsing runs the mounted read checks separately.
 - `seed full`, `seed recovery` and `seed browse` cover duplicate prevention, conflicts, interrupted writes and relationships.
 - `auth` checks token verification, spoofed roles, grants, revocation and token renewal.
 - `firestore-rules` checks 40 denials across anonymous, simulated signed-in, real regular and real admin clients at two path depths. The Admin smoke check reads a missing document independently of client rules.
 
-Use the [complete test commands](work/done/frontend-crud/pr.md#how-to-test) to include `write-records` (transactions and five races), `write-api` (HTTP permissions and persistence) and the separate offline T12 check. Cloud seed tests use doubles only. See the [frontend CRUD test report](work/done/frontend-crud/test-report.md) for counts, browser checks and limitations.
+Use the [complete test commands](work/done/validation-feedback/pr.md#how-to-test) to include `write-records` (transactions and five races), `write-api` (HTTP permissions and persistence) and the separate offline T12 check. Cloud seed tests use doubles only. See the [validation feedback test report](work/done/validation-feedback/test-report.md) for counts, browser checks and limitations.
 
 ## Cloud configuration
 
@@ -225,7 +233,6 @@ Append the same [generator options](#seed-sample-records) to both commands. The 
 
 ## Planned Features
 
-- Advanced validation feedback
 - Event filtering and sorting
 - Dashboard and spending statistics
 

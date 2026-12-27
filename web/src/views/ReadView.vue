@@ -19,7 +19,7 @@ const auth = useAuthStore()
 const catalog = useCatalogStore()
 const route = useRoute()
 const notice = ref()
-const { saving, error, failureKind, uncertain, clearError, run } = useMutation()
+const { saving, confirmed, error, failureKind, uncertain, clearError, run } = useMutation()
 const deleteTarget = ref(null)
 const deletingHere = computed(() => saving.value && deleteTarget.value?.resource === props.resource &&
   deleteTarget.value.id === props.id)
@@ -29,6 +29,15 @@ watch(() => route.fullPath, path => {
 }, { immediate: true })
 const canManage = computed(() => auth.ready && auth.signedIn && auth.admin && !auth.rolePending &&
   enabledResources.includes(props.resource))
+
+const busy = computed(() => catalog.pending || saving.value)
+watch([() => auth.generation, () => auth.admin, () => auth.rolePending],
+  ([generation, admin, resolving], [previous]) => {
+    if (generation !== previous || (!resolving && !admin)) {
+      notice.value = undefined
+      clearError()
+    }
+  })
 
 function detail(resource, id) {
   return { name: resource + '-detail', params: { id } }
@@ -54,18 +63,26 @@ async function remove(id) {
 <template>
   <section>
     <h1>{{ id === undefined ? titles[resource] : titles[resource].slice(0, -1) + ' details' }}</h1>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <RouterLink v-if="canManage && id === undefined" :to="{ name: resource + '-new' }">
+    <div v-if="canManage && notice" class="notice">
+      <span role="status">{{ notice }}</span>
+      <button type="button" @click="notice = undefined">Dismiss</button>
+    </div>
+    <template v-if="canManage && confirmed">
+      <p role="status">{{ confirmed }}</p>
+      <RouterLink :to="{ name: resource }">Back to {{ titles[resource] }}</RouterLink>
+    </template>
+    <p v-if="canManage && busy && !deletingHere" role="status">Waiting for the previous change to finish...</p>
+    <RouterLink v-if="canManage && !busy && id === undefined" :to="{ name: resource + '-new' }">
       Add {{ titles[resource].slice(0, -1) }}
     </RouterLink>
-    <RouterLink v-if="canManage && state.kind === 'detail' && failureKind !== 'missing'" :to="{ name: resource + '-edit', params: { id } }">
+    <RouterLink v-if="canManage && !busy && !confirmed && state.kind === 'detail' && failureKind !== 'missing'" :to="{ name: resource + '-edit', params: { id } }">
       Edit {{ titles[resource].slice(0, -1) }}
     </RouterLink>
     <template v-if="canManage && failureKind === 'missing' && state.kind !== 'missing'">
       <p role="alert">{{ error }}</p>
       <RouterLink :to="{ name: resource }">Back to {{ titles[resource] }}</RouterLink>
     </template>
-    <DeleteRecord v-else-if="canManage && state.kind === 'detail' && (deletingHere || (!catalog.pending && !saving))"
+    <DeleteRecord v-else-if="canManage && !confirmed && state.kind === 'detail' && (deletingHere || !busy)"
       :key="route.fullPath" :resource="resource" :record="record" :pending="deletingHere" :error="error"
       :uncertain="uncertain" @confirm="remove" @clear="clearError" />
     <p v-if="state.kind === 'loading'" role="status">Loading…</p>
@@ -120,6 +137,25 @@ async function remove(id) {
 </template>
 
 <style scoped>
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+  border-inline-start: .25rem solid currentColor;
+  padding: .5rem .75rem;
+  margin-bottom: 1rem;
+}
+.notice button {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  border: 1px solid;
+  border-radius: .3rem;
+  padding: .45rem .75rem;
+  cursor: pointer;
+}
+
 section {
   overflow-wrap: anywhere;
 }

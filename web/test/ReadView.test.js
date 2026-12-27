@@ -101,6 +101,9 @@ test.each([['artists', artist], ['events', event], ['tickets', ticket]])(
     expect(calls).toHaveLength(2)
     expect(calls[1]).toMatchObject({ method: 'DELETE', url: calls[0].url, body: undefined })
     expect(main.textContent).toContain('Deleting')
+    expect(main.querySelector('[aria-busy=true]')).toBeTruthy()
+    expect(button('Confirm delete').disabled).toBe(true)
+    expect(main.querySelector('a[href$="/edit"]')).toBeNull()
     calls[1].resolve({ status: 204, ok: true })
     await settle()
     expect(router.currentRoute.value.path).toBe('/' + resource)
@@ -108,6 +111,10 @@ test.each([['artists', artist], ['events', event], ['tickets', ticket]])(
     calls.at(-1).resolve(response([]))
     await settle()
     expect(main.textContent).toContain('deleted')
+    expect(main.querySelectorAll('.notice')).toHaveLength(1)
+    button('Dismiss').click()
+    await nextTick()
+    expect(main.querySelector('.notice')).toBeNull()
     expect(main.querySelector('dl')).toBeNull()
   })
 
@@ -296,4 +303,22 @@ test('late success and failure cannot replace the current route or update an unm
   calls[3].resolve(response([ticket]))
   await settle()
   expect(main.textContent).not.toContain(ticket.id)
+})
+
+test('role loss clears a destination notice even when the list stays mounted', async () => {
+  const { auth, calls, button, main } = await openDelete()
+  button('Confirm delete').click()
+  await settle()
+  calls[1].resolve({ status: 204, ok: true })
+  await settle()
+  expect(main.querySelector('.notice')).toBeTruthy()
+  auth.rolePending = true
+  auth.admin = false
+  await settle()
+  expect(main.querySelector('.notice')).toBeNull()
+  auth.rolePending = false
+  await settle()
+  auth.admin = true
+  await settle()
+  expect(main.querySelector('.notice')).toBeNull()
 })

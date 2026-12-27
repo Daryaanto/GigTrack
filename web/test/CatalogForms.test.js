@@ -113,6 +113,7 @@ test.each([[400, /values/], [401, /session/], [403, /access/], [500, /retrying/]
     submit()
     await vi.waitFor(() => expect(writes).toHaveBeenCalledOnce())
     expect(find('fieldset').disabled).toBe(true)
+    expect(find('fieldset').getAttribute('aria-busy')).toBe('true')
     expect(find('[role=status]').textContent).toContain('Saving')
     pending.resolve(new Response('private', { status }))
     await vi.waitFor(() => expect(find('[role=alert]')?.textContent).toMatch(message))
@@ -292,4 +293,19 @@ test('name validation begins on blur and resets between records and modes', asyn
     expect(find('[role=alert]')).toBeNull()
   }
   expect(writes).not.toHaveBeenCalled()
+})
+
+test('aborted navigation after a successful creation retires the form and queued notice', async () => {
+  const { router, submit, fill, find, writes, catalog } = await mount('/artists/actions/new')
+  router.beforeEach(to => to.name !== 'artists-detail')
+  const form = find('form')
+  fill('Saved once')
+  submit()
+  await vi.waitFor(() => expect(find('[role=status]')?.textContent).toContain('created'))
+  expect(find('form')).toBeNull()
+  expect(find('a').getAttribute('href')).toBe('/artists')
+  expect(catalog.takeNotice('/artists/seed')).toBeUndefined()
+  form.dispatchEvent(new Event('submit', { cancelable: true }))
+  await nextTick()
+  expect(writes).toHaveBeenCalledOnce()
 })

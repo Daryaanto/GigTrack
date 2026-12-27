@@ -18,11 +18,13 @@ export function useMutation() {
   const auth = useAuthStore()
   const catalog = useCatalogStore()
   const saving = ref(false)
+  const confirmed = ref('')
   const error = ref('')
   const failureKind = ref('')
   const uncertain = computed(() => ['network', 'service', 'error'].includes(failureKind.value))
 
   function clearError() {
+    confirmed.value = ''
     error.value = ''
     failureKind.value = ''
   }
@@ -30,7 +32,7 @@ export function useMutation() {
   onScopeDispose(() => { mounted = false })
 
   async function run(write, destination, message) {
-    if (saving.value || !auth.admin || auth.rolePending || !auth.signedIn) return
+    if (saving.value || confirmed.value || !auth.admin || auth.rolePending || !auth.signedIn) return
     const origin = router.currentRoute.value
     const generation = auth.generation
     const active = () => mounted && router.currentRoute.value === origin && generation === auth.generation
@@ -46,15 +48,16 @@ export function useMutation() {
         return result.kind
       }
       const target = destination(result.data)
-      catalog.announce(router.resolve(target).fullPath, message)
+      const path = router.resolve(target).fullPath
+      const owner = catalog.announce(path, message)
       const failure = await router.replace(target).catch(() => true)
-      if (failure) {
-        catalog.takeNotice()
-        if (active()) error.value = message + ' Open the catalog to see the change.'
+      if (failure || router.currentRoute.value.fullPath !== path) {
+        catalog.discardNotice(owner)
+        if (active() && auth.admin && !auth.rolePending) confirmed.value = message
       }
     } finally {
       saving.value = false
     }
   }
-  return { saving, error, failureKind, uncertain, clearError, run }
+  return { saving, confirmed, error, failureKind, uncertain, clearError, run }
 }

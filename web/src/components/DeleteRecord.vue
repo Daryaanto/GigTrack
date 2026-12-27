@@ -26,12 +26,12 @@ async function toggle(open) {
 <template>
   <div class="deletion" @keydown.esc="toggle(false)">
     <button v-if="!confirming && !pending" ref="trigger" type="button" @click="toggle(true)">Delete</button>
-    <p v-else-if="pending" role="status">Deleting {{ description }}…</p>
-    <div v-else role="group" aria-labelledby="delete-question">
+    <div v-else role="group" :aria-busy="pending" aria-labelledby="delete-question">
       <p id="delete-question">Delete {{ description }}? This cannot be undone.</p>
-      <button ref="cancel" type="button" @click="toggle(false)">Cancel</button>
-      <button type="button" class="danger" @click="emit('confirm', record.id)">Confirm delete</button>
+      <button ref="cancel" :disabled="pending" type="button" @click="toggle(false)">Cancel</button>
+      <button type="button" class="danger" :disabled="pending" @click="emit('confirm', record.id)">Confirm delete</button>
     </div>
+    <p v-if="pending" role="status">Deleting {{ description }}...</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <RouterLink v-if="uncertain" :to="{ name: resource }">Check {{ resource }} before retrying</RouterLink>
   </div>

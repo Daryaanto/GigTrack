@@ -19,7 +19,7 @@ const options = parent ? useRead({ resource: parent }, refresh) : null
 const auth = useAuthStore()
 const catalog = useCatalogStore()
 const router = useRouter()
-const { saving, error, failureKind, uncertain, clearError, run } = useMutation()
+const { saving, confirmed, error, failureKind, uncertain, clearError, run } = useMutation()
 const retry = ref(0)
 const draft = ref(editing ? null : editable(resource))
 const form = ref()
@@ -104,7 +104,11 @@ async function save() {
 <template>
   <section v-if="auth.ready && auth.signedIn && auth.admin && !auth.rolePending">
     <h1>{{ editing ? 'Edit' : 'Add' }} {{ title }}</h1>
-    <template v-if="!draft || state?.kind === 'missing' || failureKind === 'missing'">
+    <template v-if="confirmed">
+      <p role="status">{{ confirmed }}</p>
+      <RouterLink :to="{ name: resource }">Back to {{ title }}s</RouterLink>
+    </template>
+    <template v-else-if="!draft || state?.kind === 'missing' || failureKind === 'missing'">
       <p v-if="failureKind === 'missing'" role="alert">{{ error }}</p>
       <p v-else-if="state.kind === 'loading'" role="status">Loading {{ title.toLowerCase() }}…</p>
       <p v-else-if="state.kind === 'missing'" role="alert">Record not found.</p>
@@ -118,7 +122,7 @@ async function save() {
       <p v-if="submitted && Object.keys(errors).length" ref="summary" tabindex="-1" role="alert">
         Check the highlighted fields. {{ Object.values(errors)[0] }}
       </p>
-      <fieldset :disabled="saving || catalog.pending">
+      <fieldset :aria-busy="saving || catalog.pending" :disabled="saving || catalog.pending">
         <TicketFields v-if="resource === 'tickets'" :draft="draft" :options="options"
             :errors="errors" @touch="touch" @retry="refresh++" />
         <template v-else>
@@ -137,6 +141,7 @@ async function save() {
         </div>
       </fieldset>
       <p v-if="saving" role="status">Saving…</p>
+      <p v-else-if="catalog.pending" role="status">Waiting for the previous change to finish...</p>
       <p v-if="error" role="alert">{{ error }}</p>
       <p v-if="uncertain">
         <RouterLink :to="{ name: resource }" target="_blank" rel="noopener">Check {{ resource }} in a new tab</RouterLink>.

@@ -76,6 +76,7 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
     let expectedToken = await auth.token()
     expect(Boolean(expectedToken)).toBe(true)
     let authenticatedReads = 0
+    const writes = []
     const created = new Map()
     vi.stubGlobal('fetch', async (path, options) => {
       if (String(path).startsWith('http://127.0.0.1:9099/')) return nativeFetch(path, options)
@@ -84,6 +85,7 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
       expect(options.redirect).toBe('error')
       if (!options.method) authenticatedReads++
       const response = await nativeFetch(new URL(path, origin).href, options)
+      if (options.method) writes.push(response.status)
       if (options.method === 'POST' && response.status === 201) {
         created.set(path.split('/')[2], (await response.clone().json()).id)
       }
@@ -127,7 +129,7 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
       await changeRole('grant')
       if (process.env.GIGTRACK_CRUD_INTEGRATION === '1') {
         try {
-          await linkedCrud(host, router, auth, created)
+          await linkedCrud(host, router, auth, created, writes)
         } finally {
           for (const [resource, id] of [...created].reverse()) {
             const result = await apiWrite(auth, resource, { method: 'DELETE', id })
@@ -157,11 +159,19 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
   120_000
 )
 
-async function linkedCrud(host, router, auth, created) {
+async function linkedCrud(host, router, auth, created, writes) {
   const find = selector => host.querySelector('main ' + selector)
   const wait = check => vi.waitFor(check, { timeout: 12_000 })
   const button = text => [...host.querySelectorAll('main button')].find(node => node.textContent === text)
   const suffix = crypto.randomUUID()
+
+  function checkNotice(resource, verb) {
+    const title = resource[0].toUpperCase() + resource.slice(1, -1)
+    const notices = host.querySelectorAll('main .notice [role=status]')
+    expect(notices).toHaveLength(1)
+    expect(notices[0].textContent).toBe(title + ' ' + verb + '.')
+    expect(button('Dismiss')).toBeTruthy()
+  }
 
   async function save(resource, fields, editing = false) {
     if (!editing) {
@@ -170,6 +180,12 @@ async function linkedCrud(host, router, auth, created) {
     }
     find(editing ? 'a[href$="/edit"]' : 'a[href$="/actions/new"]').click()
     await wait(() => expect(find('form')).toBeTruthy())
+    if (!editing && resource === 'artists') {
+      button('Save').click()
+      await nextTick()
+      expect(find('#catalog-name').getAttribute('aria-invalid')).toBe('true')
+      expect(writes).toHaveLength(0)
+    }
     for (const [key, value] of Object.entries(fields)) {
       const relation = key === 'artistIds' || key === 'eventId'
       const selector = relation ? '#relationship' : '[name="' + key + '"]'
@@ -179,8 +195,33 @@ async function linkedCrud(host, router, auth, created) {
       input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input'))
       await nextTick()
     }
+    if (!editing && resource === 'events') {
+      const removed = await apiWrite(auth, 'artists', { method: 'DELETE', id: created.get('artists') })
+      expect(removed.kind).toBe('success')
+      created.delete('artists')
+      button('Save').click()
+      await wait(() => expect(find('#relationship-error')?.textContent).toContain('unavailable'))
+      expect(writes.at(-1)).toBe(400)
+      expect(find('#relationship').getAttribute('aria-describedby')).toBe('relationship-error')
+      expect(find('#venue').value).toBe(fields.venue)
+      expect(find('.notice')).toBeNull()
+      const replacement = await apiWrite(auth, 'artists', {
+        method: 'POST', body: { name: 'Replacement ' + suffix }
+      })
+      expect(replacement.kind).toBe('success')
+      const id = replacement.data.id
+      button('Retry').click()
+      await wait(() => expect(find('#relationship option[value="' + id + '"]')).toBeTruthy())
+      const select = find('#relationship')
+      select.value = id
+      select.dispatchEvent(new Event('change'))
+      await nextTick()
+      expect(find('#relationship-error')).toBeNull()
+      fields.artistIds = [id]
+    }
     button('Save').click()
     await wait(() => expect(find('dl')).toBeTruthy())
+    checkNotice(resource, editing ? 'updated' : 'created')
     const id = created.get(resource)
     expect(router.currentRoute.value.params.id).toBe(id)
     const result = await apiGet(auth, resource, { id })
@@ -205,6 +246,7 @@ async function linkedCrud(host, router, auth, created) {
         expect(router.currentRoute.value.name).toBe(resource)
         expect(find('ul')).toBeTruthy()
       })
+      checkNotice(resource, 'deleted')
       expect(find('a[href$="/' + id + '"]')).toBeNull()
       expect((await apiGet(auth, resource, { id })).kind).toBe('missing')
       created.delete(resource)

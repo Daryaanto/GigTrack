@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { firebaseSettings, serverFirestore, closeServerFirebase } from '../src/firebase-admin.js'
 import { readRecords } from '../src/read-records.js'
@@ -75,6 +76,50 @@ test('legacy migration, bounded persisted queries and deleted cursor anchors', a
     })
     assert.deepEqual(await collect('events', sort), sortEvents(events, order), sort)
   }
+
+  await t.test('four ordered fields preserve Chromium Unicode order across persisted page boundaries', async () => {
+    const fixture = JSON.parse(readFileSync(new URL('../test/fixtures/event-collation.json', import.meta.url)))
+    const [before, after, comparison] = fixture.at(-1)
+    assert.equal(comparison, -1)
+    const ids = events.map(row => row.id).sort()
+    // Chromium 140 orders the two names distinctly. Node 22.18 treats them as equal.
+    // Give the later name smaller IDs so falling back to ID order is observable.
+    const expected = [...ids.slice(6), ...ids.slice(0, 6)]
+    for (const [index, id] of expected.entries()) {
+      const position = index % 6
+      const concert = position === 5
+      const row = await writeRecord('events', 'PATCH', id, {
+        name: index < 6 ? before : after,
+        type: concert ? 'concert' : 'festival',
+        artistIds: artists.slice(0, concert ? 1 : 2).map(row => row.id),
+        date: position === 4 ? '2027-01-02' : '2027-01-01',
+        venue: position === 0 ? 'Zoo' : 'Arena',
+      })
+      events[events.findIndex(event => event.id === id)] = row
+    }
+
+    const sort = 'name:asc,type:desc,date:asc,venue:desc'
+    const received = []
+    const seen = new Set()
+    let cursor
+    for (let offset = 0; offset < expected.length; offset += 3) {
+      const page = await fetchPage('events', sort, cursor)
+      const ids = page.items.map(row => row.id)
+      assert.deepEqual(ids, expected.slice(offset, offset + 3))
+      received.push(...ids)
+      cursor = page.pagination.nextCursor
+      assert.equal(page.pagination.hasMore, offset + 3 < expected.length)
+      if (page.pagination.hasMore) {
+        assert.ok(cursor && !seen.has(cursor))
+        seen.add(cursor)
+        const request = parsePage('events', undefined, '?page=1&sort=' + sort + '&cursor=' + cursor)
+        assert.equal(request.anchor.id, ids.at(-1))
+      } else {
+        assert.equal(cursor, null)
+      }
+    }
+    assert.deepEqual(received, expected)
+  })
   const first = await fetchPage('events')
   await writeRecord('events', 'DELETE', first.items.at(-1).id)
   const next = await fetchPage('events', undefined, first.pagination.nextCursor)

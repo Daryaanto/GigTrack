@@ -40,14 +40,21 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function mount(path, admin = false) {
+async function mount(path, admin = false, keyed = false) {
   const calls = []
   vi.stubGlobal('fetch', (url, { signal, headers, redirect, method, body }) => {
     expect(headers.Authorization).toBe('Bearer reader-token')
     expect(redirect).toBe('error')
+    if (!keyed && url.startsWith('/api/events?')) {
+      return response({ error: 'Event ordering unavailable' }, 503)
+    }
     const pending = Promise.withResolvers()
     calls.push({ url, signal, method, body, ...pending })
-    return pending.promise
+    return pending.promise.then(async result => {
+      if (keyed || !url.includes('?') || !result.ok) return result
+      const data = await result.json()
+      return Array.isArray(data) ? pageResponse(data) : result
+    })
   })
   const pinia = createPinia()
   const router = createAppRouter(pinia, createMemoryHistory())
@@ -70,6 +77,10 @@ function response(data, status = 200) {
   return { status, ok: status === 200, json: vi.fn(async () => data) }
 }
 
+function pageResponse(items, nextCursor = null) {
+  return response({ items, pagination: { hasMore: nextCursor !== null, nextCursor } })
+}
+
 async function settle() {
   await new Promise(resolve => setTimeout(resolve, 0))
   await nextTick()
@@ -77,6 +88,81 @@ async function settle() {
 
 const earlier = { ...event, id: 'earlier', date: '2027-12-31', type: 'concert', name: 'Solo', venue: 'Arena' }
 const eventRows = [event, earlier]
+
+test.each([['artists', artist], ['tickets', ticket], ['events', event]])(
+  'observer and manual retry share bounded requests for %s', async (resource, row) => {
+    const observers = []
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(notify) {
+        this.enter = () => notify([{ isIntersecting: true }])
+        observers.push(this)
+      }
+      observe(element) { expect(element.textContent.trim()).toBe('Load More') }
+      disconnect = vi.fn()
+    })
+    const { main, calls } = await mount('/' + resource, false, true)
+    expect(calls[0].url).toContain('?page=1&limit=20')
+    calls[0].resolve(pageResponse([row], 'next'))
+    await settle()
+    observers[0].enter()
+    observers[0].enter()
+    await settle()
+    expect(calls).toHaveLength(2)
+    expect(calls[1].url).toContain('&cursor=next')
+    expect(main.querySelector('.pagination button').disabled).toBe(true)
+    expect(observers[0].disconnect).toHaveBeenCalled()
+    calls[1].reject(new Error('offline'))
+    await settle()
+    expect(main.querySelectorAll('li')).toHaveLength(1)
+    expect(main.querySelector('[role=alert]').textContent).toContain('Could not load more')
+    expect(observers).toHaveLength(1)
+    main.querySelector('.pagination button').click()
+    await settle()
+    expect(calls[2].url).toBe(calls[1].url)
+    calls[2].resolve(pageResponse([row, { ...row, id: 'second' }], 'last'))
+    await settle()
+    expect(main.querySelectorAll('li')).toHaveLength(2)
+    observers[1].enter()
+    await settle()
+    calls[3].resolve(pageResponse([{ ...row, id: 'third' }]))
+    await settle()
+    observers[1].enter()
+    await settle()
+    expect(calls).toHaveLength(4)
+    expect(main.querySelectorAll('li')).toHaveLength(3)
+    expect(main.querySelector('.pagination button')).toBeNull()
+    expect(main.textContent).toContain('End of list.')
+  })
+
+test('manual loading, sorting, writes and route exit invalidate older pages', async () => {
+  vi.stubGlobal('IntersectionObserver', undefined)
+  const { main, calls, catalog, router } = await mount('/events', false, true)
+  calls[0].resolve(pageResponse([event], 'old'))
+  await settle()
+  main.querySelector('.pagination button').click()
+  await settle()
+  await selectSort(main, 'direction', 0, 'desc')
+  await settle()
+  expect(calls[1].signal.aborted).toBe(true)
+  expect(calls[2].url).toBe('/api/events?page=1&limit=20&sort=date%3Adesc')
+  calls[2].resolve(pageResponse([earlier], 'more'))
+  calls[1].resolve(pageResponse([event]))
+  await settle()
+  expect(main.querySelectorAll('li')).toHaveLength(1)
+  expect(main.querySelector('li a').textContent).toBe('Solo')
+  main.querySelector('.pagination button').click()
+  await settle()
+  catalog.invalidate()
+  await settle()
+  expect(calls[3].signal.aborted).toBe(true)
+  expect(calls[4].url).toBe(calls[2].url)
+  await router.push('/about')
+  await settle()
+  expect(calls[4].signal.aborted).toBe(true)
+  calls[4].resolve(pageResponse([event]))
+  await settle()
+  expect(main.textContent).not.toContain('Festival')
+})
 
 async function selectSort(main, control, index, value) {
   const select = main.querySelector('#event-sort-' + control + '-' + index)
@@ -296,7 +382,7 @@ test.each([['artists', artist], ['events', event], ['tickets', ticket]])(
     calls[1].resolve({ status: 204, ok: true })
     await settle()
     expect(router.currentRoute.value.path).toBe('/' + resource)
-    expect(calls.at(-1).url).toBe('/api/' + resource)
+    expect(calls.at(-1).url).toBe('/api/' + resource + (resource === 'events' ? '' : '?page=1&limit=20'))
     calls.at(-1).resolve(response([]))
     await settle()
     expect(main.textContent).toContain('deleted')
@@ -386,7 +472,7 @@ test.each([
   const path = '/' + resource
   const { calls, main } = await mount(path)
   expect(main.textContent).toContain('Loading…')
-  expect(calls[0].url).toBe('/api' + path)
+  expect(calls[0].url).toBe('/api' + path + (resource === 'events' ? '' : '?page=1&limit=20'))
   calls[0].resolve(response([row]))
   await settle()
   expect(main.querySelector('a').textContent.trim()).toBe(label)

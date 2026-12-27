@@ -19,6 +19,14 @@ export function dashboardGet(auth, today, signal) {
   return send(auth, 'dashboard', { today, signal })
 }
 
+export function catalogPage(auth, resource, sort, cursor, signal) {
+  if (!resources.has(resource)) throw new TypeError('Invalid catalog resource')
+  const query = new URLSearchParams({ page: '1', limit: '20' })
+  if (sort) query.set('sort', sort)
+  if (cursor) query.set('cursor', cursor)
+  return send(auth, resource, { query, signal })
+}
+
 export async function apiWrite(auth, resource, { method, id, body, signal, active } = {}) {
   if (!resources.has(resource) || !['POST', 'PATCH', 'DELETE'].includes(method)) {
     throw new TypeError('Invalid catalog operation')
@@ -34,10 +42,10 @@ export async function apiWrite(auth, resource, { method, id, body, signal, activ
   return send(auth, resource, { method, id, body, signal, active })
 }
 
-async function send(auth, resource, { method, id, body, signal, active, today }) {
+async function send(auth, resource, { method, id, body, signal, active, today, query }) {
   const path = today !== undefined
     ? '/api/dashboard?today=' + encodeURIComponent(today)
-    : requestPath(resource, id)
+    : requestPath(resource, id) + (query ? '?' + query : '')
   const generation = auth.generation
   const stale = () => signal?.aborted || generation !== auth.generation
   function blocked() {
@@ -94,7 +102,7 @@ async function send(auth, resource, { method, id, body, signal, active, today })
     const { status } = response
     if (status === 401) return { kind: 'session' }
     if (status === 403) return { kind: 'forbidden' }
-    if (status === 503 && today !== undefined) {
+    if (status === 503 && (today !== undefined || (query && resource === 'events'))) {
       const data = await response.json()
       if (data?.error === 'Event ordering unavailable') return blocked() ?? { kind: 'legacy' }
     }

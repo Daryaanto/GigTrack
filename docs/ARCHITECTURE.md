@@ -72,7 +72,10 @@
 
 - `dashboard` — The protected `/dashboard` route uses three independent authenticated catalog reads through `useRead`. Complete lists support client-side totals and selective retries without a new API contract. The existing Pinia revision and session checks refresh readers after writes and discard obsolete responses.
 - `dashboard` — The preview compares stored ISO dates with the browser's local calendar date, includes today and shows up to five events by ascending date then document ID.
-- `event-sorting` — The Events view sorts a copy of the complete list by one selected field and direction, using case-insensitive text comparisons and ascending raw IDs for ties. Pinia keeps the selection across navigation and writes and resets it with a new session or page reload. Server-side ordering can be reconsidered if the catalog is paginated.
+- `event-sorting` — Task 10.b introduced single-field Events sorting with Date, Earliest first as the default. Task 11 extends the same comparator and catalog preference.
+- `advanced-sorting` — `EventSortControls.vue` uses one editor for basic and advanced sorting so both share a single source of truth. The Pinia catalog store accepts one to four unique field/direction pairs, freezes a detached copy and retains the previous selection on invalid updates. Array order defines priority. Catalog revisions and navigation preserve the selection. Account changes and reload reset it.
+- `advanced-sorting` — `ReadView.vue` derives the Events list from the complete authenticated API response. `eventSort.js` sorts a copy, comparing ISO dates, explicit type ranks and case-insensitive, accent-sensitive English text. Each direction applies to its own comparison. Ascending raw document ID resolves complete ties. Invalid comparator input falls back to the default. Dashboard computes its preview independently.
+- `advanced-sorting` — Client sorting reuses full catalog reads and avoids new API query parameters and Firestore indexes. Its cost grows with the collection. Task 12 must establish the global order before limiting results and address cursor, index and text collation constraints in [technical debt](TECH_DEBT.md#open).
 
 ## Planned decisions
 

@@ -6,6 +6,7 @@ import { createApp, nextTick } from 'vue'
 import { apiGet, apiWrite } from '../src/api.js'
 import { createPinia, disposePinia } from 'pinia'
 import { useAuthStore } from '../src/stores/auth.js'
+import { useCatalogStore } from '../src/stores/catalog.js'
 import { createMemoryHistory } from 'vue-router'
 import App from '../src/App.vue'
 import { createAppRouter } from '../src/router.js'
@@ -79,6 +80,9 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
     let authenticatedReads = 0
     const writes = []
     const created = new Map()
+    const advancedEventIds = new Set()
+    let advancedScenario = false
+    let rejectNextEventProjection = false
     vi.stubGlobal('fetch', async (path, options) => {
       if (String(path).startsWith('http://127.0.0.1:9099/')) return nativeFetch(path, options)
       expect(path).toMatch(/^\/api\//)
@@ -88,7 +92,17 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
       const response = await nativeFetch(new URL(path, origin).href, options)
       if (options.method) writes.push(response.status)
       if (options.method === 'POST' && response.status === 201) {
-        created.set(path.split('/')[2], (await response.clone().json()).id)
+        const resource = path.split('/')[2]
+        const record = await response.clone().json()
+        if (advancedScenario && resource === 'events') {
+          advancedEventIds.add(record.id)
+          if (rejectNextEventProjection) {
+            rejectNextEventProjection = false
+            return Response.json({ ...record, type: 'unsupported' }, { status: 201 })
+          }
+        } else {
+          created.set(resource, record.id)
+        }
       }
       return response
     })
@@ -102,7 +116,7 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
       await list('events', events.map(row => row.name))
       async function checkOrder(expectedIds) {
         await router.push('/events')
-        await vi.waitFor(() => expect(host.querySelector('#event-sort')?.value).toBe('date-desc'),
+        await vi.waitFor(() => expect(host.querySelector('#event-sort-direction-0')?.value).toBe('desc'),
           { timeout: 12_000 })
         const persisted = await apiGet(auth, 'events')
         expect(persisted.kind).toBe('success')
@@ -116,8 +130,8 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
       if (process.env.GIGTRACK_CRUD_INTEGRATION === '1') {
         expect(allText('main ul a')).toEqual(['Solo', 'Open Air'])
         expect(host.querySelector('main a[href$="/new"]')).toBeNull()
-        const select = host.querySelector('#event-sort')
-        select.value = 'date-desc'
+        const select = host.querySelector('#event-sort-direction-0')
+        select.value = 'desc'
         select.dispatchEvent(new Event('change'))
         await nextTick()
         await checkOrder(events.map(row => row.id))
@@ -177,6 +191,30 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
             expect(['success', 'missing']).toContain(result.kind)
           }
         }
+        advancedScenario = true
+        const catalog = useCatalogStore(pinia)
+        // Keep the emulator Admin authorization for cleanup even if a claim transition fails.
+        const cleanupAuthorization = 'Bearer ' + expectedToken
+        try {
+          await advancedSorting(host, router, auth, catalog, changeRole, artists, events)
+          const before = advancedEventIds.size
+          rejectNextEventProjection = true
+          const result = await catalog.create('events', {
+            name: 'Rejected response fixture', venue: 'Hall', date: '2090-10-01',
+            type: 'concert', artistIds: [artists[0].id],
+          })
+          expect(result.kind).toBe('error')
+          expect(advancedEventIds.size).toBe(before + 1)
+          const id = [...advancedEventIds].at(-1)
+          expect((await apiGet(auth, 'events', { id })).kind).toBe('success')
+          await changeRole('revoke')
+        } finally {
+          await cleanupEvents(nativeFetch, origin, cleanupAuthorization, advancedEventIds)
+        }
+        const remaining = await apiGet(auth, 'events')
+        expect(remaining.kind).toBe('success')
+        expect(remaining.data.map(row => row.id).sort()).toEqual(events.map(row => row.id).sort())
+        await changeRole('grant')
       }
       await click('nav a', 'Admin', '/admin', 'main [role=status]')
       await vi.waitFor(() => expect(host.textContent).toContain('The server confirmed'))
@@ -199,6 +237,88 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
   },
   120_000
 )
+
+async function cleanupEvents(fetch, origin, authorization, eventIds) {
+  const results = await Promise.allSettled([...eventIds].map(async id => {
+    const response = await fetch(origin + '/api/events/' + encodeURIComponent(id), {
+      method: 'DELETE', headers: { Authorization: authorization }, redirect: 'error',
+      signal: AbortSignal.timeout(12_000),
+    })
+    expect([204, 404], 'cleanup status for ' + id).toContain(response.status)
+    eventIds.delete(id)
+  }))
+  const failures = results.filter(result => result.status === 'rejected')
+  if (failures.length) throw new AggregateError(failures.map(result => result.reason), 'Event cleanup failed')
+}
+
+async function advancedSorting(host, router, auth, catalog, changeRole, artists, [festival, concert]) {
+  const fieldSelector = '#event-sort-field-'
+  const directionSelector = '#event-sort-direction-'
+  const fields = () => [...host.querySelectorAll('[data-sort-control="field"]')].map(select => select.value)
+  const button = text => [...host.querySelectorAll('main button')].find(item => item.textContent === text)
+  const ids = selector => [...host.querySelectorAll(selector)].map(link =>
+    decodeURIComponent(link.getAttribute('href').slice('/events/'.length)))
+  const wait = check => vi.waitFor(check, { timeout: 12_000 })
+  const choose = async (selector, index, value) => {
+    const select = host.querySelector(selector + index)
+    select.value = value
+    select.dispatchEvent(new Event('change'))
+    await nextTick()
+  }
+  async function create(name, venue) {
+    const result = await catalog.create('events', {
+      name, venue, date: '2090-01-01', type: 'concert', artistIds: [artists[0].id],
+    })
+    expect(result.kind).toBe('success')
+    return result.data.id
+  }
+  async function checkOrder(expected) {
+    await router.push('/events')
+    await wait(() => {
+      expect(fields()).toEqual(['type', 'date', 'name', 'venue'])
+      expect(ids('main ul a')).toEqual(expected)
+    })
+  }
+  async function edit(id, body, expected) {
+    const result = await catalog.update('events', id, body)
+    expect(result.kind).toBe('success')
+    expect(result.data).toMatchObject(body)
+    await checkOrder(expected)
+  }
+  const park = await create('Alpha', 'Park')
+  const zoo = await create('ALPHA', 'Zoo')
+  const zulu = await create('Zulu', 'Hall')
+  await changeRole('revoke')
+  await router.push('/events')
+  await wait(() => expect(fields()).toEqual(['date']))
+  expect(host.querySelector('main a[href$="/new"]')).toBeNull()
+  const read = await apiGet(auth, 'events')
+  expect(read.kind).toBe('success')
+  expect(read.data.map(row => row.id).sort()).toEqual([concert.id, festival.id, park, zoo, zulu].sort())
+  await choose(fieldSelector, 0, 'type')
+  for (let count = 0; count < 3; count++) {
+    button('Add criterion').click()
+    await nextTick()
+  }
+  await choose(directionSelector, 3, 'desc')
+  await checkOrder([concert.id, zoo, park, zulu, festival.id])
+  await router.push('/dashboard')
+  const upcoming = [concert, festival].filter(row => row.date >= localDay()).map(row => row.id)
+  await wait(() => expect(ids('main ol a')).toEqual([...upcoming, ...[park, zoo, zulu].sort()]))
+
+  await changeRole('grant')
+  await checkOrder([concert.id, zoo, park, zulu, festival.id])
+  expect(host.querySelector('main a[href$="/new"]')).toBeTruthy()
+  const beta = await create('Beta', 'Hall')
+  await checkOrder([concert.id, zoo, park, beta, zulu, festival.id])
+  await edit(zulu, { name: 'Aardvark' }, [concert.id, zulu, zoo, park, beta, festival.id])
+  await edit(park, { venue: 'Zoo West' }, [concert.id, zulu, park, zoo, beta, festival.id])
+  await edit(zulu, { date: '2090-02-01' }, [concert.id, park, zoo, beta, zulu, festival.id])
+  await edit(zulu, { type: 'festival', artistIds: artists.map(row => row.id) },
+    [concert.id, park, zoo, beta, festival.id, zulu])
+  expect((await catalog.remove('events', park)).kind).toBe('success')
+  await checkOrder([concert.id, zoo, beta, festival.id, zulu])
+}
 
 async function linkedCrud(host, router, auth, created, writes, dashboard, secondArtist,
   checkOrder, originalIds) {

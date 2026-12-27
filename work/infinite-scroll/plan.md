@@ -1,9 +1,9 @@
 ---
 task: infinite-scroll
 artifact: plan
-version: 2
+version: 3
 scope_version: 1
-answers_critique_round: 0
+answers_critique_round: 1
 status: ready-for-critique
 ---
 
@@ -27,6 +27,8 @@ Sources
 - [Firestore index overview](https://firebase.google.com/docs/firestore/query-data/index-overview)
 - [Firestore data ordering](https://firebase.google.com/docs/firestore/manage-data/data-types)
 - [ICU collation APIs](https://unicode-org.github.io/icu/userguide/collation/api.html)
+- [Official ICU4C 75.1 binaries and source](https://github.com/unicode-org/icu/releases/tag/release-75-1)
+- [Koffi platform support](https://koffi.dev/)
 
 ## Architecture decision
 
@@ -56,10 +58,12 @@ The student approved bounded exact keys. Keep the public name and venue fields a
 
 ### Derive and verify indexed keys
 
-1. Use pinned ICU4C with `ucol_open`, `ucol_setStrength` at secondary strength, normalization enabled and case level off, and `ucol_getSortKey`. A single FFI dependency such as Koffi is the candidate bridge for Windows and Linux. Require an explicit compatible local library and check its version at startup when this feature is enabled. Verify real Windows and Linux loading and provenance before retaining a package or implementation. The developer shell currently resolves Node ICU 75.1 while Windows `icu.dll` reports 72.1, so that DLL is unsuitable for reproducing that Node's reference collation. Select a pinned build matching the declared Task 11 reference runtime during the first increment. An ICU major or data upgrade needs a new key version and backfill.
-2. Verify byte sort signs against `Intl.Collator('en', { sensitivity: 'accent' })` on the reference runtime and against Task 11's comparator in browser fixtures. Include Unicode normalization, case, punctuation, numeric-looking text, accents, and supplementary characters. ICU versions can differ between browsers. If the reference comparisons diverge or a no-cost supported library cannot be provisioned, stop before exposing paginated Events.
-3. Store name and venue keys as Firestore bytes of at most 1,024 bytes each. Encode the document ID into big-endian UTF-16 and split at 1,500 bytes into two ordered bytes fields. Always order both ID fields ascending. Fixed prefix length at the split preserves ordering even for short IDs and avoids adding an ID restriction. Explicitly verify worst-case index entry sizing including the document path and implicit `__name__`. Store a key schema version and generate indexes for type equality, each ordered field permutation, and the two tie-breaker fields. Keep generated key fields out of automatic single-field indexes unless needed by a query.
-4. Compute keys from the resulting record in the existing write transaction and only persist the public request fields plus server-derived keys. Keep seed writes deterministic and existing create-only conflict detection meaningful for legacy seed records. Preflight every existing event for projection, size, and key readiness before applying; apply in resumable conditional batches while writes are paused or through version-checked updates. Verify exact coverage and source/key agreement before enabling paginated Events. Use environment/project guards and student authorization for real data operations. Roll back by disabling the readiness switch first, reverting the app if needed, and leaving inert fields in place until any separately authorized cleanup.
+1. Use ICU4C 75.1, CLDR 45, English locale, secondary strength, normalization on, and case level off, with version-suffixed `ucol_open_75`, `ucol_setAttribute_75`, and `ucol_getSortKey_75` via exactly `koffi@3.5.1`. The comparison oracle is the unchanged Task 11 comparator on official Windows x64 Node 22.11.0, ICU 75.1 and CLDR 45. Feature mode requires an absolute `EVENT_ORDER_ICU_LIBRARY` path and asserts library, collation data, and reference sample compatibility at startup. The Node version identifies the comparison oracle. The application's existing Node compatibility and requirement for a newer Node version on the frontend remain in effect. An ICU library or data change requires a new key version and backfill.
+2. Provision at no cost from the upstream 75.1 release. On Windows x64 extract `icu4c-75_1-Win64-MSVC2022.zip` and point to `bin64/icuin75.dll` with its matching `icuuc75.dll` and `icudt75.dll`. On compatible Linux x64 use `icu4c-75_1-Fedora_Linux36-x64.tgz` and its matching `.so` files or build the pinned upstream source for that host. Keep libraries outside the repository. The Windows ZIP SHA-512 observed from the official GitHub asset is `597aa217cbb5c90bbf4cbade574263cca92e31923195baa7675ed5d9d98dfbf988c19bd5bdc8d0fa98df6b83f536d8f38b685b3b52bdbea8105c72c6174619a9`. The release's published SHA-512 manifest omits that Windows asset. The manifest lists the Fedora package hash as `66b43fbd8b247b645ffa4cae3ab1131d9594ce6fdfc86439a10ef00aeee72333f578808d39883890a976611149f1a329991e97a595a1923921442aefaed96273`. Linux binding and browser parity remain Development and Testing checks respectively. Windows downloaded only the upstream ZIP and manifest, with no executable or native module checked into the repo.
+3. Planning feasibility passed on Windows in two temporary probes. Both a C ABI check using Python ctypes and a Node/Koffi check loaded ICU `75.1.0.0` and passed 16,384 comparison signs each against Node's Task 11 collator. The probes called ICU on UTF-16 input with explicit code-unit length and compared returned bytes. Fixtures covered canonical equivalents, case, punctuation, numeric-looking names, accents, supplementary characters and embedded NUL. The default npm installer failed on this host. A temporary install with `--ignore-scripts --include=optional` supplied the working Windows prebuilt optional package. Add a clean-install check in increment B before bringing the dependency into the application.
+4. Require the exact pinned ICU/CLDR profile and parity against all committed fixtures in both the reference Node runtime and the project's Chromium browser verification. Include normalized equivalents and strings that tie until later sort criteria or ID. A difference in the reference or verification browser blocks enablement pending a revised profile or scope approval. Browser engines using different collation data are outside the verified parity matrix. The server remains the canonical ordering source for paginated data.
+5. Store name and venue keys as Firestore bytes of at most 1,024 bytes each. Encode the document ID into big-endian UTF-16 and split at 1,500 bytes into two ordered bytes fields. Always order both ID fields ascending. Fixed prefix length at the split preserves ordering even for short IDs and avoids adding an ID restriction. Explicitly verify worst-case index entry sizing including the document path and implicit `__name__`. Store a key schema version and generate indexes for type equality, each ordered field permutation, and the two tie-breaker fields. Keep generated key fields out of automatic single-field indexes unless needed by a query.
+6. Compute keys from the resulting record in the existing write transaction and only persist the public request fields plus server-derived keys. Keep seed writes deterministic and existing create-only conflict detection meaningful for legacy seed records. Preflight every existing event for projection, size, and key readiness before applying. Apply in resumable conditional batches while writes are paused or through version-checked updates. Verify exact coverage and source/key agreement before enabling paginated Events. Use environment/project guards and student authorization for real data operations. Roll back by disabling the readiness switch first, reverting the app if needed, and leaving inert fields in place until any separately authorized cleanup.
 
 ### Project the global cursor onto both event queries
 
@@ -69,17 +73,36 @@ The student approved bounded exact keys. Keep the public name and venue fields a
 
 ### Dashboard and rollout
 
-- Use authenticated Firestore `count()` queries for artists, tickets, total events, concerts, and upcoming events. Derive festival and past counts from the corresponding totals under the catalog invariants. Test against the existing dashboard on a static committed dataset and document the existing cross-query consistency limitation. Return an upcoming preview limited to five, ordered by date and exact ID tie-breaker. Include its index in the quota estimate and guard readiness until the keys are populated. Preserve existing independent Dashboard ordering and local-day boundary.
+- Add authenticated `GET /api/dashboard?today=YYYY-MM-DD` returning artist and ticket counts plus event totals, breakdown, and an upcoming preview of at most five projected records. Read total events, concert count, upcoming count, and ordered preview in one Firestore read-only transaction via `Transaction.get` for aggregate and document queries. Derive festival and past counts from this snapshot. Artist and ticket counts are independent and may use their own snapshots. Preserve the client local-day boundary, date-then-ascending-ID order, auth-generation and revision cancellation, and retry behavior. Return a specific `503` readiness response before keys or indexes are ready, when the Dashboard continues to use its existing authenticated array-based summary path.
 - Deploy versioned indexes by a separate student-controlled Firebase CLI command with an explicit project ID. Document index readiness and migration preconditions before manual cloud verification. Emulator success establishes neither production index readiness nor actual cloud quota usage.
+
+### Readiness and seed behavior
+
+| State | API writes and seeds | Readers |
+| --- | --- | --- |
+| `legacy` (default) | Preserve current business writes and seed behavior. This mode is only for an unkeyed database. Stop legacy processes before starting key-writing mode against the same target. | Bare arrays, the original Events UI, and original Dashboard remain available. Artists and Tickets can use bounded reads. |
+| `key-writing` | Require the pinned ICU data for all event POST/PATCH and both seed scripts. Store or refresh derived fields in the same commit as the event. Keep catalog mutations stopped during the final verification and reader switch, and guard apply mode by explicit emulator target or separately authorized cloud project. | Keep catalog details, forms, and legacy Events and Dashboard behavior. A paginated Event or aggregate readiness probe returns a specific `503` consumed by the UI. |
+| `ready` | Keep the exact key-writing path mandatory. Fail startup if the configured profile is missing or incompatible. | Events and Dashboard use the bounded and aggregate paths. Missing index or dependency errors surface as safe errors. A routine server failure does not trigger a full-list fallback. |
+
+- Select state through explicit server configuration and expose capability only through the authenticated existing requests. Before switching, stop stale processes and external writers, run preflight and apply, recompute and verify keys and version for all rows, and verify indexes ready on the intended project. Apply writes only to the same snapshot update time, process bounded batches, and support retry after partial batches. Roll back to `key-writing` with current writers, or stop all writers before restoring an older app and repeat the migration before making keyed readers ready again.
+- Seed comparisons remove only a fixed allowlist of known derived fields from business equality. Unknown fields or mismatched business values are conflicts. In keyed modes, derived fields on existing rows must match expected values or the migration must reconcile them. Keep seed writes create-only, and prevent bulk seed from silently rewriting an existing event. Test both seed entry points and the write transaction's merged PATCH.
+
+### Production index and budget evidence
+
+- `api/scripts/generate-firestore-indexes.js` emits `firestore.indexes.json` with one complete entry per line plus explanatory grouping in the generator. `api/test/firestore-indexes.test.js` checks exact canonical output, field order and direction, uniqueness, total count, and the number of generated lines. Budget approximately 86 production lines for the generated artifact inside increment C, with query and generator changes together held to about 300 lines or split the query and generator into individually testable increments.
+- Budget up to 79 Events pagination definitions plus one Dashboard preview before inspecting existing cloud indexes. Worst-case top-level event entry estimate is about 6,624 bytes using an approximately 1,524-byte document path, 2,048 bytes of name/venue keys, 3,000 bytes for the ID parts, and 52 bytes of other values and overhead. This assumes one entry per event per composite and gives about 518 KiB per event or 152 MiB for 300 events before other indexes and documents. Recalculate for actual inventory and dataset; check per-document and database storage, daily read/write quotas, index build and backfill separately. Require a student-run or explicitly authorized read-only cloud inventory before deployment. Preserve unrelated remote index definitions and avoid noninteractive deletion prompts.
 
 ## Verification to complete in the implementation plan
 
 | Requirement | Evidence |
 | --- | --- |
-| R1–R3 | API validation and auth tests, tied and multilingual Firestore fixtures, concatenated pages checked against Task 11, exact boundaries, deleted anchors, and evidence of bounded query construction. |
-| R4–R5 | Observer and manual loading, error recovery, stale requests after sort/auth/CRUD/navigation, endpoint exhaustion, keyboard and responsive browser checks. |
-| R6–R7 | Existing bare GET and detail regressions, parent choices beyond the first page, Dashboard totals and preview order across a date boundary and after CRUD. |
-| R8–R9 | Versioned index count and quota analysis, independent critique and review, disposable emulator integration tests, API and web suites, web build, and student manual verification steps. |
+| R1–R3 | `api/test/pagination.test.js` covers sizes, duplicate and malformed keys, cursor scope and bounds, `limit + 1`, empty and exact pages. Extend `api/test/read-router.test.js` for two roles, auth-first validation, legacy responses and safe failures. `api/test/event-order.test.js` compares all 632 configurations and anchors against Task 11 over a deterministic fixture. `api/integration/pagination.js` tests type absent, first, middle and last, both directions, mixed Unicode ties, deleted anchors, and exact page boundaries against the emulator. |
+| R4–R5 | `web/test/CatalogPagination.test.js` covers observer creation/disconnect, auto-fill, manual fallback, errors and explicit retries, exhaustion, and stale responses after sorting, logout/account change, mutation, and unmount. Extend `web/test/ReadView.test.js` for normal entry points and protected rendering. |
+| R6–R7 | Extend `web/test/Relationships.test.js` and `web/test/DashboardView.test.js` for a selected parent beyond page 1, an independent local-day preview and refresh after writes. `api/integration/dashboard.js` compares preview and arithmetic with seeded totals and authenticated mutations, including a calendar boundary. |
+| R8–R9 | `api/test/firestore-indexes.test.js`, migration tests in `api/integration/pagination.js`, and extensions to existing seed and write suites cover versioned output, size, mode, PATCH and rollback invariants. Run independent critique/review, sandboxed browser checks, and student handoff. |
+
+- Commands from the repository root are `npm --prefix api test`, `npm --prefix web exec -- vitest run`, and `npm --prefix web run build`. With fresh Auth and Firestore on loopback and explicit `demo-gigtrack` emulator settings, run `node --test api/integration/pagination.js api/integration/dashboard.js` plus the existing integration files in separate emulator invocations where tests share fixtures. Start the official Firebase CLI with `firebase emulators:exec --project demo-gigtrack --only auth,firestore` and the target test command. Keep cloud config out of the integration process.
+- Browser verification through the local Vite proxy covers the largest supported cursor and an oversized rejection with ordinary Auth, checks the initial primary document cap and first-page bytes against a same-fixture bare GET, and exercises scrolling and retries in both themes and viewports. Record request counts and queried limits independently from emulator correctness. Record live index readiness as outstanding until verified by the student.
 
 ## Size and workflow state
 
@@ -89,8 +112,16 @@ The student approved bounded exact keys. Keep the public name and venue fields a
 - D. Seed and migration tooling, about 275 lines across 5 files and no runtime dependency.
 - E. Dashboard aggregate route and client, about 225 lines across 6 files and no runtime dependency.
 - F. Catalog fetch state and infinite-scroll UI, about 285 lines across 7 files and no runtime dependency. Split wiring and UI if the implementation exceeds the budget. Keep legacy lists usable pending activation of event key readiness.
-- No production implementation or cloud operation has been run. Next, the student commits this plan, then a fresh independent reviewer performs `task-plan-critique`.
+- No production implementation or cloud operation has been run. Next, the student commits this plan, then an independent reviewer verifies the responses to critique round 1.
 
 ## Changes since version 1
 
 - Recorded the student's bounded-key decision, proposed exact ID encoding and single-anchor query bounds, and added readiness, validation, dependency, and increment details for critique.
+
+## Changes after critique round 1
+
+- C1 identifies the exact comparison and deployment profiles and records passing Windows ctypes and Node binding checks. Linux provisioning and Chromium checks remain explicit release verification steps.
+- C2 gives Dashboard event queries a shared read-only snapshot and specifies its readiness response.
+- C3 specifies migration and writer modes, verification, rollback, and seed conflict handling.
+- C4 specifies generated line accounting, storage estimates and cloud inventory prerequisites.
+- C5 maps tests and commands to scope requirements and distinguishes query, emulator, browser, and production evidence.

@@ -2,7 +2,7 @@
 task: infinite-scroll
 artifact: dev-log
 plan_version: 4
-round: 1
+round: 2
 status: done
 ---
 
@@ -81,3 +81,15 @@ The same Node 22.18.0 commands as increment A passed after installation. API tes
 ## Review handoff
 
 All seven implementation commits are recorded above. After the student commits this log and the debt record, verify a clean tree and run independent code review against the resulting HEAD. Use the Task 11 toolchain under `$env:TEMP\gigtrack-seed-toolchain\node_modules\node-win-x64\bin` and set `EVENT_ORDER_ICU_LIBRARY` to `$env:TEMP\gigtrack-task12-icu74-probe\bin64\icuin74.dll` for native checks. Keep default tests in legacy mode and exercise keyed modes against disposable emulators. Task Testing follows an approved review.
+
+## Round 2 — F1 Dashboard preview integrity
+
+Review commit `871324d` requested F1 and F2. Verified F1 commit `ea9ec8274b48e41f97f4edd9cdb67fb3578087b7`. In `api/src/read-records.js` the existing distinct reference reader accepts a transaction. In `api/src/dashboard.js` it validates only the five preview rows' referenced artists in the same event snapshot. Two production files, six additions and four deletions, no dependencies. The additional read cost depends on distinct preview artists.
+
+`api/integration/dashboard.js` passed on demo-gigtrack Auth and Firestore emulators. Missing and malformed artists each produced the safe 500 response, and restoring the artist restored HTTP 200. Same commands as B2 yielded 97 API passes and 246 frontend passes, one skip each, and a passing 76-module build.
+
+## Round 2 — F2 four-criterion persisted traversal
+
+Verified F2 commit `de5009c6a2c82126aa9b66617f40a4b829b1c2ce`. Only `api/integration/pagination.js` changed in this increment. A 12-event fixture assigns smaller IDs to the later Chromium name. Four three-record pages check ascending name, descending type, ascending date and descending venue, including tied values across boundaries. The test checks each page, every anchor ID, distinct continuation tokens and final exhaustion against explicit expectations.
+
+The disposable demo-gigtrack Firestore run passed both the enclosing integration test and its new subtest. Same commands as B2 yielded 97 API passes and 246 frontend passes, one skip each, and a passing 76-module build. Independent re-review remains pending.

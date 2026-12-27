@@ -2,12 +2,13 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { enabledResources } from '../catalogForm.js'
-import { eventSortOptions, sortEvents } from '../eventSort.js'
+import { sortEvents } from '../eventSort.js'
 import { useAuthStore } from '../stores/auth.js'
 import { useCatalogStore } from '../stores/catalog.js'
 import { useRead } from '../useRead.js'
 import { useMutation } from '../useMutation.js'
 import DeleteRecord from '../components/DeleteRecord.vue'
+import EventSortControls from '../components/EventSortControls.vue'
 
 const props = defineProps({
   resource: { type: String, required: true },
@@ -99,14 +100,7 @@ async function remove(id) {
     <p v-else-if="state.kind === 'session'" role="alert">Could not verify your session. Sign out and sign in again.</p>
     <p v-else-if="state.kind === 'error'" role="alert">Could not load {{ resource }}.</p>
     <template v-else-if="state.kind === 'list'">
-      <div v-if="resource === 'events'" class="ordering">
-        <label for="event-sort">Sort events</label>
-        <select id="event-sort" v-model="catalog.eventSort">
-          <option v-for="option in eventSortOptions" :key="option.key" :value="option.key">
-            {{ option.label }}
-          </option>
-        </select>
-      </div>
+      <EventSortControls v-if="resource === 'events'" />
       <p v-if="!state.rows.length" role="status">No {{ resource }} yet.</p>
       <ul v-else>
         <li v-for="row in listRows" :key="row.id">
@@ -151,34 +145,6 @@ async function remove(id) {
 </template>
 
 <style scoped>
-.ordering {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .75rem;
-  align-items: center;
-  margin-block: 1rem;
-}
-
-.ordering label { font-weight: bold; }
-.ordering select {
-  max-width: 100%;
-  font: inherit;
-  color: inherit;
-  background-color: transparent;
-  border: 1px solid currentColor;
-  border-radius: .3rem;
-  padding: .5rem;
-  cursor: pointer;
-  color-scheme: light;
-}
-
-[data-theme="dark"] .ordering select { color-scheme: dark; }
-.ordering option { background-color: Canvas; color: CanvasText; }
-.ordering select:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 3px;
-}
-
 .notice {
   display: flex;
   flex-wrap: wrap;

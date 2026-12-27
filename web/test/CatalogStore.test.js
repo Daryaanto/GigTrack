@@ -5,6 +5,7 @@ import { useCatalogStore } from '../src/stores/catalog.js'
 import { useAuthStore } from '../src/stores/auth.js'
 import { useRead } from '../src/useRead.js'
 import { apiGet, apiWrite } from '../src/api.js'
+import { defaultEventSortCriteria } from '../src/eventSort.js'
 
 vi.mock('../src/api.js', () => ({ apiGet: vi.fn(), apiWrite: vi.fn() }))
 let pinia, auth, catalog, scope
@@ -25,6 +26,32 @@ afterEach(() => {
   scope.stop()
   disposePinia(pinia)
   vi.resetAllMocks()
+})
+
+test('sorting rejects invalid updates and keeps a detached preference until reset', () => {
+  const candidate = [{ field: 'type', direction: 'desc' }, { field: 'name', direction: 'asc' }]
+  catalog.setEventSort(candidate)
+  const saved = catalog.eventSort
+  expect(saved).toEqual(candidate)
+  expect(Object.isFrozen(saved)).toBe(true)
+  expect(Object.isFrozen(saved[0])).toBe(true)
+  candidate[0].direction = 'asc'
+  candidate.pop()
+  for (const invalid of [
+    null, [], [saved[0], saved[0]], [{ field: 'price', direction: 'asc' }],
+    [{ field: 'type', direction: 'sideways' }], [...saved, ...saved, ...saved],
+  ]) {
+    catalog.setEventSort(invalid)
+    expect(catalog.eventSort).toBe(saved)
+  }
+  catalog.invalidate()
+  expect(catalog.eventSort).toBe(saved)
+  expect(saved[0].direction).toBe('desc')
+  catalog.resetEventSort()
+  expect(catalog.eventSort).toBe(defaultEventSortCriteria)
+  catalog.setEventSort(saved)
+  auth.generation++
+  expect(catalog.eventSort).toBe(defaultEventSortCriteria)
 })
 
 test('independent readers refetch after a write and reject pre-write replies', async () => {

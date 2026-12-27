@@ -78,12 +78,18 @@ async function settle() {
 const earlier = { ...event, id: 'earlier', date: '2027-12-31', type: 'concert', name: 'Solo', venue: 'Arena' }
 const eventRows = [event, earlier]
 
-async function chooseOrder(main, key) {
-  const select = main.querySelector('#event-sort')
-  select.value = key
+async function selectSort(main, control, index, value) {
+  const select = main.querySelector('#event-sort-' + control + '-' + index)
+  select.value = value
   select.dispatchEvent(new Event('change'))
   await nextTick()
-  expect(select.value).toBe(key)
+  expect(select.value).toBe(value)
+}
+
+async function chooseOrder(main, key) {
+  const [field, direction] = key.split('-')
+  await selectSort(main, 'field', 0, field)
+  await selectSort(main, 'direction', 0, direction)
 }
 
 test.each([false, true])('T6 accessible event ordering without extra requests, admin=%s', async admin => {
@@ -91,12 +97,13 @@ test.each([false, true])('T6 accessible event ordering without extra requests, a
   expect(main.querySelector('select')).toBeNull()
   calls[0].resolve(response(eventRows))
   await settle()
-  const select = main.querySelector('#event-sort')
-  expect(select.labels[0].textContent).toBe('Sort events')
-  expect(select.value).toBe('date-asc')
-  expect([...select.options].map(option => option.value)).toEqual([
-    'date-asc', 'date-desc', 'name-asc', 'name-desc', 'type-asc', 'type-desc', 'venue-asc', 'venue-desc',
-  ])
+  const select = main.querySelector('#event-sort-field-0')
+  expect(select.getAttribute('aria-label')).toBe('Field for criterion 1')
+  expect(select.value).toBe('date')
+  expect([...select.options].map(option => option.value)).toEqual(['date', 'name', 'type', 'venue'])
+  const direction = main.querySelector('#event-sort-direction-0')
+  expect(direction.getAttribute('aria-label')).toBe('Direction for criterion 1')
+  expect([...direction.options].map(option => option.textContent.trim())).toEqual(['Earliest first', 'Latest first'])
   expect(!!main.querySelector('a[href="/events/actions/new"]')).toBe(admin)
   const links = () => [...main.querySelectorAll('li a')].map(link => link.getAttribute('href'))
   const first = '/events/earlier'
@@ -126,7 +133,8 @@ test.each([false, true])('T6 accessible event ordering without extra requests, a
   await settle()
   calls.at(-1).resolve(response(eventRows))
   await settle()
-  expect(main.querySelector('#event-sort').value).toBe('date-desc')
+  expect(main.querySelector('#event-sort-field-0').value).toBe('date')
+  expect(main.querySelector('#event-sort-direction-0').value).toBe('desc')
   expect(links()).toEqual([second, first])
 })
 
@@ -159,23 +167,100 @@ test('T6 revision and role loss retain order, stale replies and session changes 
   expect(stale.signal.aborted).toBe(true)
   calls.at(-1).resolve(response(eventRows))
   await settle()
-  expect(main.querySelector('#event-sort').value).toBe('name-desc')
+  expect(main.querySelector('#event-sort-field-0').value).toBe('name')
+  expect(main.querySelector('#event-sort-direction-0').value).toBe('desc')
   expect(main.querySelector('li a').textContent).toBe('Solo')
   expect(main.querySelector('a[href="/events/actions/new"]')).toBeNull()
   stale.resolve(response([]))
   await settle()
   expect(main.querySelectorAll('li')).toHaveLength(2)
-  expect(useCatalogStore(createPinia()).eventSort).toBe('date-asc')
+  expect(useCatalogStore(createPinia()).eventSort).toEqual([{ field: 'date', direction: 'asc' }])
   await changeIdentity({ uid: 'next', email: 'next@example.test' })
   await settle()
   calls.at(-1).resolve(response(eventRows))
   await settle()
-  expect(main.querySelector('#event-sort').value).toBe('date-asc')
+  expect(main.querySelector('#event-sort-field-0').value).toBe('date')
+  expect(main.querySelector('#event-sort-direction-0').value).toBe('asc')
   await chooseOrder(main, 'venue-desc')
   await changeIdentity(null)
   await settle()
-  expect(catalog.eventSort).toBe('date-asc')
+  expect(catalog.eventSort).toEqual([{ field: 'date', direction: 'asc' }])
   expect(main.querySelector('select')).toBeNull()
+})
+
+test('advanced controls apply independent priorities, limit fields, manage focus and reset', async () => {
+  const { calls, catalog, main, button, router } = await mount('/events')
+  const rows = [
+    { ...earlier, id: 'a', name: 'Bravo', venue: 'Park' },
+    { ...earlier, id: 'b', name: 'Alpha', venue: 'Zoo' },
+    { ...earlier, id: 'c', name: 'ALPHA', venue: 'Arena' },
+    { ...earlier, id: 'd', name: 'Aardvark', date: '2028-03-01' },
+    { ...event, id: 'e', date: '2027-01-01' },
+  ]
+  const order = () => [...main.querySelectorAll('li a')].map(link => link.getAttribute('href').slice(8))
+  const action = label => main.querySelector('button[aria-label="' + label + '"]')
+  const field = index => main.querySelector('#event-sort-field-' + index)
+  const fields = () => [...main.querySelectorAll('[data-sort-control="field"]')].map(select => select.value)
+  const activate = async control => {
+    control.focus()
+    control.click()
+    await settle()
+  }
+  calls[0].resolve(response(rows))
+  await settle()
+  expect(order()).toEqual(['e', 'a', 'b', 'c', 'd'])
+  expect(action('Remove criterion 1').disabled).toBe(true)
+  expect(action('Move up criterion 1').disabled).toBe(true)
+  await chooseOrder(main, 'type-asc')
+  await activate(button('Add criterion'))
+  expect(document.activeElement).toBe(field(1))
+  expect(fields()).toEqual(['type', 'date'])
+  expect(order()).toEqual(['a', 'b', 'c', 'd', 'e'])
+  await activate(button('Add criterion'))
+  expect(fields()).toEqual(['type', 'date', 'name'])
+  expect(order()).toEqual(['b', 'c', 'a', 'd', 'e'])
+  await activate(button('Add criterion'))
+  expect(fields()).toEqual(['type', 'date', 'name', 'venue'])
+  expect(order()).toEqual(['c', 'b', 'a', 'd', 'e'])
+  expect(button('Add criterion').disabled).toBe(true)
+  expect([...field(2).options].map(option => option.value)).toEqual(['name'])
+  expect(action('Move down criterion 4').disabled).toBe(true)
+  await selectSort(main, 'direction', 3, 'desc')
+  expect(order()).toEqual(['b', 'c', 'a', 'd', 'e'])
+  await activate(action('Move up criterion 2'))
+  expect(fields()).toEqual(['date', 'type', 'name', 'venue'])
+  expect(document.activeElement).toBe(field(0))
+  expect(order()).toEqual(['e', 'b', 'c', 'a', 'd'])
+  await activate(action('Move down criterion 1'))
+  expect(fields()).toEqual(['type', 'date', 'name', 'venue'])
+  expect(document.activeElement).toBe(action('Move down criterion 2'))
+  expect(order()).toEqual(['b', 'c', 'a', 'd', 'e'])
+  await activate(action('Remove criterion 4'))
+  expect(document.activeElement).toBe(field(2))
+  expect(button('Add criterion').disabled).toBe(false)
+  await selectSort(main, 'field', 2, 'venue')
+  expect(fields()).toEqual(['type', 'date', 'venue'])
+  expect(order()).toEqual(['c', 'a', 'b', 'd', 'e'])
+  expect(calls).toHaveLength(1)
+
+  await router.push('/events/c')
+  await settle()
+  calls.at(-1).resolve(response(rows[2]))
+  await settle()
+  await router.push('/events')
+  await settle()
+  calls.at(-1).resolve(response(rows))
+  await settle()
+  expect(fields()).toEqual(['type', 'date', 'venue'])
+  catalog.invalidate()
+  await settle()
+  calls.at(-1).resolve(response(rows.map(row => row.id === 'd' ? { ...row, date: '2027-01-01' } : row)))
+  await settle()
+  expect(order()).toEqual(['d', 'c', 'a', 'b', 'e'])
+  await activate(button('Reset sorting'))
+  expect(fields()).toEqual(['date'])
+  expect(order()).toEqual(['d', 'e', 'a', 'b', 'c'])
+  expect(document.activeElement).toBe(button('Reset sorting'))
 })
 
 async function openDelete(resource = 'artists', row = artist) {

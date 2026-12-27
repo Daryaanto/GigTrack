@@ -1,16 +1,10 @@
-export const eventSortOptions = [
-  { key: 'date-asc', label: 'Date – earliest first', field: 'date', direction: 1 },
-  { key: 'date-desc', label: 'Date – latest first', field: 'date', direction: -1 },
-  { key: 'name-asc', label: 'Name – A to Z', field: 'name', direction: 1 },
-  { key: 'name-desc', label: 'Name – Z to A', field: 'name', direction: -1 },
-  { key: 'type-asc', label: 'Type – concerts first', field: 'type', direction: 1 },
-  { key: 'type-desc', label: 'Type – festivals first', field: 'type', direction: -1 },
-  { key: 'venue-asc', label: 'Venue – A to Z', field: 'venue', direction: 1 },
-  { key: 'venue-desc', label: 'Venue – Z to A', field: 'venue', direction: -1 },
-]
-
-export const defaultEventSort = eventSortOptions[0].key
-const fields = new Set(eventSortOptions.map(({ field }) => field))
+export const eventSortFields = {
+  date: { label: 'Date', directions: { asc: 'Earliest first', desc: 'Latest first' } },
+  name: { label: 'Name', directions: { asc: 'A to Z', desc: 'Z to A' } },
+  type: { label: 'Type', directions: { asc: 'Concerts first', desc: 'Festivals first' } },
+  venue: { label: 'Venue', directions: { asc: 'A to Z', desc: 'Z to A' } },
+}
+const fields = new Set(Object.keys(eventSortFields))
 export const defaultEventSortCriteria = Object.freeze([
   Object.freeze({ field: 'date', direction: 'asc' }),
 ])
@@ -46,12 +40,6 @@ function compareField(field, left, right) {
 }
 
 export function sortEvents(rows, criteria) {
-  if (typeof criteria === 'string') {
-    const option = eventSortOptions.find(({ key }) => key === criteria)
-    if (option) {
-      criteria = [{ field: option.field, direction: option.direction === 1 ? 'asc' : 'desc' }]
-    }
-  }
   const order = validEventSort(criteria) ? criteria : defaultEventSortCriteria
   return [...rows].sort((a, b) => {
     for (const { field, direction } of order) {

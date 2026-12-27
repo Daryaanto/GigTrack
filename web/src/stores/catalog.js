@@ -1,17 +1,28 @@
 import { defineStore } from 'pinia'
-import { onScopeDispose, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { apiGet, apiWrite } from '../api.js'
 import { validId, validRecord } from '../catalogRecords.js'
 import { useAuthStore } from './auth.js'
-import { defaultEventSort } from '../eventSort.js'
+import { defaultEventSortCriteria, validEventSort } from '../eventSort.js'
 
 export const useCatalogStore = defineStore('catalog', () => {
   const auth = useAuthStore()
   const revision = ref(0)
-  const eventSort = ref(defaultEventSort)
+  const sortCriteria = shallowRef(defaultEventSortCriteria)
+  const eventSort = computed(() => sortCriteria.value)
   const pending = ref(false)
   let operation
   let notice
+
+  function setEventSort(criteria) {
+    if (!validEventSort(criteria)) return
+    sortCriteria.value = Object.freeze(criteria.map(({ field, direction }) =>
+      Object.freeze({ field, direction })))
+  }
+
+  function resetEventSort() {
+    sortCriteria.value = defaultEventSortCriteria
+  }
 
   function invalidate() {
     revision.value++
@@ -26,7 +37,7 @@ export const useCatalogStore = defineStore('catalog', () => {
   }
 
   watch(() => auth.generation, () => {
-    eventSort.value = defaultEventSort
+    resetEventSort()
     reset()
   }, { flush: 'sync' })
   // The token observer briefly clears admin before setting rolePending.
@@ -101,5 +112,8 @@ export const useCatalogStore = defineStore('catalog', () => {
     if (saved?.generation === auth.generation && saved.path === path) return saved.message
   }
 
-  return { revision, eventSort, pending, load, create, update, remove, invalidate, announce, takeNotice, discardNotice }
+  return {
+    revision, eventSort, setEventSort, resetEventSort, pending, load, create, update, remove,
+    invalidate, announce, takeNotice, discardNotice,
+  }
 })

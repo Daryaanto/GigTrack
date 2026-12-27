@@ -40,6 +40,7 @@ async function logout() {
       <RouterLink to="/">Home</RouterLink>
       <RouterLink to="/about">About</RouterLink>
       <template v-if="auth.signedIn">
+        <RouterLink to="/dashboard">Dashboard</RouterLink>
         <RouterLink to="/artists">Artists</RouterLink>
         <RouterLink to="/events">Events</RouterLink>
         <RouterLink to="/tickets">Tickets</RouterLink>

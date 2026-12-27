@@ -3,6 +3,7 @@ import HomeView from './views/HomeView.vue'
 import AboutView from './views/AboutView.vue'
 import NotFoundView from './views/NotFoundView.vue'
 import ReadView from './views/ReadView.vue'
+import DashboardView from './views/DashboardView.vue'
 import CatalogFormView from './views/CatalogFormView.vue'
 import { enabledResources } from './catalogForm.js'
 import AuthView from './views/AuthView.vue'
@@ -59,6 +60,8 @@ export function createAppRouter(pinia, history = createWebHistory()) {
     routes: [
       { path: '/', component: HomeView },
       { path: '/about', component: AboutView },
+      { path: '/dashboard', name: 'dashboard', component: DashboardView,
+        meta: { requiresAuth: true } },
       { path: '/login', name: 'login', component: AuthView, meta: { guestOnly: true } },
       { path: '/register', name: 'register', component: AuthView, props: { register: true },
         meta: { guestOnly: true } },

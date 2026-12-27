@@ -19,8 +19,8 @@
 - [x] Task 8.a: `entity-form` ([PR #12](https://github.com/Daryaanto/GigTrack/pull/12))
 - [x] Task 8.b: `frontend-crud` ([PR #12](https://github.com/Daryaanto/GigTrack/pull/12))
 - [x] Task 9: `validation-feedback` ([PR #13](https://github.com/Daryaanto/GigTrack/pull/13))
-- [ ] Task 10.a: `dashboard`
-- [ ] Task 10.b: `event-sorting`
+- [x] Task 10.a: `dashboard` ([PR #14](https://github.com/Daryaanto/GigTrack/pull/14))
+- [x] Task 10.b: `event-sorting` ([PR #14](https://github.com/Daryaanto/GigTrack/pull/14))
 
 ## Authentication follow-ups
 

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { enabledResources } from '../catalogForm.js'
+import { eventSortOptions, sortEvents } from '../eventSort.js'
 import { useAuthStore } from '../stores/auth.js'
 import { useCatalogStore } from '../stores/catalog.js'
 import { useRead } from '../useRead.js'
@@ -17,6 +18,11 @@ const state = useRead(props)
 const record = computed(() => state.value.record)
 const auth = useAuthStore()
 const catalog = useCatalogStore()
+const listRows = computed(() => {
+  if (state.value.kind !== 'list') return []
+  const rows = state.value.rows
+  return props.resource === 'events' ? sortEvents(rows, catalog.eventSort) : rows
+})
 const route = useRoute()
 const notice = ref()
 const { saving, confirmed, error, failureKind, uncertain, clearError, run } = useMutation()
@@ -93,9 +99,17 @@ async function remove(id) {
     <p v-else-if="state.kind === 'session'" role="alert">Could not verify your session. Sign out and sign in again.</p>
     <p v-else-if="state.kind === 'error'" role="alert">Could not load {{ resource }}.</p>
     <template v-else-if="state.kind === 'list'">
+      <div v-if="resource === 'events'" class="ordering">
+        <label for="event-sort">Sort events</label>
+        <select id="event-sort" v-model="catalog.eventSort">
+          <option v-for="option in eventSortOptions" :key="option.key" :value="option.key">
+            {{ option.label }}
+          </option>
+        </select>
+      </div>
       <p v-if="!state.rows.length" role="status">No {{ resource }} yet.</p>
       <ul v-else>
-        <li v-for="row in state.rows" :key="row.id">
+        <li v-for="row in listRows" :key="row.id">
           <RouterLink :to="detail(resource, row.id)">
             {{ resource === 'tickets' ? row.id + ' — ' + row.price : row.name.trim() ? row.name : row.id }}
           </RouterLink>
@@ -137,6 +151,34 @@ async function remove(id) {
 </template>
 
 <style scoped>
+.ordering {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  align-items: center;
+  margin-block: 1rem;
+}
+
+.ordering label { font-weight: bold; }
+.ordering select {
+  max-width: 100%;
+  font: inherit;
+  color: inherit;
+  background-color: transparent;
+  border: 1px solid currentColor;
+  border-radius: .3rem;
+  padding: .5rem;
+  cursor: pointer;
+  color-scheme: light;
+}
+
+[data-theme="dark"] .ordering select { color-scheme: dark; }
+.ordering option { background-color: Canvas; color: CanvasText; }
+.ordering select:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
 .notice {
   display: flex;
   flex-wrap: wrap;

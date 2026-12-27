@@ -70,6 +70,10 @@
 - `validation-feedback` — `api.js` rechecks cancellation and authorization after pending claims resolve. `useMutation.js` offers catalog inspection for uncertain writes because replay could duplicate a committed change.
 - `validation-feedback` — Pinia assigns each notice an owner so failed navigation cannot erase a later confirmation. Unlike timed alerts, these messages stay available for dismissal and require `ReadView.vue` to consume each notice once at its destination.
 
+- `dashboard` — The protected `/dashboard` route uses three independent authenticated catalog reads through `useRead`. Complete lists support client-side totals and selective retries without a new API contract. The existing Pinia revision and session checks refresh readers after writes and discard obsolete responses.
+- `dashboard` — The preview compares stored ISO dates with the browser's local calendar date, includes today and shows up to five events by ascending date then document ID.
+- `event-sorting` — The Events view sorts a copy of the complete list by one selected field and direction, using case-insensitive text comparisons and ascending raw IDs for ties. Pinia keeps the selection across navigation and writes and resets it with a new session or page reload. Server-side ordering can be reconsidered if the catalog is paginated.
+
 ## Planned decisions
 
 - Consider verified UID ownership for future personal data such as favorites, saved events and My Tickets.

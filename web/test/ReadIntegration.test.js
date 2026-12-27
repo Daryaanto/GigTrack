@@ -9,6 +9,7 @@ import { useAuthStore } from '../src/stores/auth.js'
 import { createMemoryHistory } from 'vue-router'
 import App from '../src/App.vue'
 import { createAppRouter } from '../src/router.js'
+import { localDay } from '../src/dashboard.js'
 
 test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
   'real API lists, details and ticket to event to artist links',
@@ -99,6 +100,28 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
       expect(allText('dd')).toEqual([artists[0].id, artists[0].name])
 
       await list('events', events.map(row => row.name))
+      async function checkOrder(expectedIds) {
+        await router.push('/events')
+        await vi.waitFor(() => expect(host.querySelector('#event-sort')?.value).toBe('date-desc'),
+          { timeout: 12_000 })
+        const persisted = await apiGet(auth, 'events')
+        expect(persisted.kind).toBe('success')
+        const byDate = [...persisted.data].sort((a, b) => b.date.localeCompare(a.date))
+        expect(byDate.map(row => row.id)).toEqual(expectedIds)
+        const links = [...host.querySelectorAll('main ul a')]
+        expect(links.map(link => link.getAttribute('href'))).toEqual(
+          expectedIds.map(id => '/events/' + encodeURIComponent(id)))
+        expect(allText('main ul a')).toEqual(byDate.map(row => row.name))
+      }
+      if (process.env.GIGTRACK_CRUD_INTEGRATION === '1') {
+        expect(allText('main ul a')).toEqual(['Solo', 'Open Air'])
+        expect(host.querySelector('main a[href$="/new"]')).toBeNull()
+        const select = host.querySelector('#event-sort')
+        select.value = 'date-desc'
+        select.dispatchEvent(new Event('change'))
+        await nextTick()
+        await checkOrder(events.map(row => row.id))
+      }
       await detail('events', events[0], events[0].name)
       checkEvent(events[0])
 
@@ -124,12 +147,30 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
         expect(auth.admin).toBe(operation === 'grant')
       }
       expect(host.querySelector('main button')).toBeNull()
+      async function dashboard(extraEvent) {
+        const today = localDay()
+        const rows = extraEvent ? [...events, extraEvent] : events
+        const upcoming = rows.filter(row => row.date >= today).length
+        await router.push('/dashboard')
+        await vi.waitFor(() => {
+          expect(allText('main dd')).toEqual([
+            artists.length + Number(created.has('artists')), rows.length,
+            rows.filter(row => row.type === 'concert').length,
+            rows.filter(row => row.type === 'festival').length,
+            upcoming, rows.length - upcoming, tickets.length + Number(created.has('tickets'))
+          ].map(String))
+        }, { timeout: 12_000 })
+        expect(host.querySelectorAll('main ol li')).toHaveLength(upcoming)
+        expect(host.querySelector('main button, main a[href$="/new"], main a[href$="/edit"]')).toBeNull()
+      }
+      if (process.env.GIGTRACK_CRUD_INTEGRATION === '1') await dashboard()
       await router.push('/artists/actions/new')
       expect(router.currentRoute.value.name).toBe('access-denied')
       await changeRole('grant')
       if (process.env.GIGTRACK_CRUD_INTEGRATION === '1') {
         try {
-          await linkedCrud(host, router, auth, created, writes)
+          await linkedCrud(host, router, auth, created, writes, dashboard, artists[1].id,
+            checkOrder, events.map(row => row.id))
         } finally {
           for (const [resource, id] of [...created].reverse()) {
             const result = await apiWrite(auth, resource, { method: 'DELETE', id })
@@ -159,7 +200,8 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
   120_000
 )
 
-async function linkedCrud(host, router, auth, created, writes) {
+async function linkedCrud(host, router, auth, created, writes, dashboard, secondArtist,
+  checkOrder, originalIds) {
   const find = selector => host.querySelector('main ' + selector)
   const wait = check => vi.waitFor(check, { timeout: 12_000 })
   const button = text => [...host.querySelectorAll('main button')].find(node => node.textContent === text)
@@ -191,9 +233,14 @@ async function linkedCrud(host, router, auth, created, writes) {
       const selector = relation ? '#relationship' : '[name="' + key + '"]'
       await wait(() => expect(find(selector)).toBeTruthy())
       const input = find(selector)
-      input.value = String(value)
+      const addingArtist = key === 'artistIds' && fields.type === 'festival'
+      input.value = addingArtist ? value.at(-1) : String(value)
       input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input'))
       await nextTick()
+      if (addingArtist) {
+        button('Add artist').click()
+        await nextTick()
+      }
     }
     if (!editing && resource === 'events') {
       const removed = await apiWrite(auth, 'artists', { method: 'DELETE', id: created.get('artists') })
@@ -253,15 +300,44 @@ async function linkedCrud(host, router, auth, created, writes) {
     }
   }
 
+  async function returnToDetail(resource) {
+    const id = created.get(resource)
+    await router.push({ name: resource + '-detail', params: { id } })
+    await wait(() => expect(find('dd')?.textContent).toBe(id))
+  }
+
   const artist = await save('artists', { name: 'Artist ' + suffix })
+  await dashboard()
+  await returnToDetail('artists')
   await save('artists', { name: 'Updated ' + suffix }, true)
-  const event = await save('events', {
-    name: 'Concert ' + suffix, venue: 'Hall', date: '2028-02-29', type: 'concert', artistIds: [artist]
-  })
-  await save('events', { venue: 'New hall' }, true)
+  const concert = {
+    name: 'Concert ' + suffix, venue: 'Hall', date: '2096-02-29', type: 'concert', artistIds: [artist]
+  }
+  const event = await save('events', concert)
+  await checkOrder([event, ...originalIds])
+  await dashboard(concert)
+  const preview = find('ol a[href="/events/' + event + '"]')
+  expect(preview.textContent).toBe(concert.name)
+  preview.click()
+  await wait(() => expect(find('dd')?.textContent).toBe(event))
+  const festival = {
+    venue: 'New hall', date: '2000-01-01', type: 'festival',
+    artistIds: [created.get('artists'), secondArtist],
+  }
+  await save('events', festival, true)
+  await checkOrder([...originalIds, event])
+  await dashboard(festival)
+  expect(find('ol a[href="/events/' + event + '"]')).toBeNull()
   await save('tickets', { eventId: event, price: 12.5 })
+  await dashboard(festival)
+  await returnToDetail('tickets')
   await save('tickets', { price: 15.75 }, true)
   await remove('artists', true)
   await remove('events', true)
-  for (const resource of ['tickets', 'events', 'artists']) await remove(resource)
+  for (const resource of ['tickets', 'events', 'artists']) {
+    await remove(resource)
+    if (resource === 'events') await checkOrder(originalIds)
+    await dashboard(created.has('events') ? festival : undefined)
+    expect(find('ol a[href="/events/' + event + '"]')).toBeNull()
+  }
 }

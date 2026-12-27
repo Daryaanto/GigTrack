@@ -222,7 +222,7 @@ test('direct guest entry returns to the exact protected URL and sign-out removes
   await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(path))
   expect(host.textContent).toContain('reader@example.test')
   expect([...host.querySelectorAll('nav a')].map(a => a.textContent))
-    .toEqual(['Home', 'About', 'Artists', 'Events', 'Tickets'])
+    .toEqual(['Home', 'About', 'Dashboard', 'Artists', 'Events', 'Tickets'])
   sdk.signOut.mockImplementation(async () => {
     client.currentUser = null
     await observe(null)

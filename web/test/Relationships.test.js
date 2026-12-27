@@ -55,7 +55,7 @@ async function mount({ record, resource = 'events', lookup } = {}) {
   async function set(selector, value) {
     const field = find(selector)
     field.value = value
-    field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input'))
+    field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
     await nextTick()
   }
   const button = text => [...host.querySelectorAll('main button')].find(item => item.textContent === text)
@@ -316,4 +316,27 @@ test('incomplete numeric input cannot submit the previous price', async () => {
   delete price.validity
   await set('#ticket-price', '45.5')
   expect(find('#price-error')).toBeNull()
+  expect(price.value).toBe('45.5')
+  button('Save').click()
+  await vi.waitFor(() => expect(writes).toHaveBeenCalledOnce())
+  expect(JSON.parse(writes.mock.calls[0][1].body)).toEqual({ price: 45.5 })
+})
+
+test('a corrected native date replaces the previous edit value in the PATCH', async () => {
+  const { find, set, button, writes } = await mount({ record: concert })
+  await vi.waitFor(() => expect(find('#relationship')?.value).toBe('artist-2'))
+  const date = find('#event-date')
+  Object.defineProperty(date, 'validity', { configurable: true, value: { badInput: true } })
+  await set('#event-date', '')
+  button('Save').click()
+  await nextTick()
+  expect(find('#date-error').textContent).toMatch(/complete calendar date/)
+  expect(writes).not.toHaveBeenCalled()
+  delete date.validity
+  await set('#event-date', '2024-02-29')
+  expect(date.value).toBe('2024-02-29')
+  expect(find('#date-error')).toBeNull()
+  button('Save').click()
+  await vi.waitFor(() => expect(writes).toHaveBeenCalledOnce())
+  expect(JSON.parse(writes.mock.calls[0][1].body)).toEqual({ date: '2024-02-29' })
 })

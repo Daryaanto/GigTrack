@@ -43,6 +43,7 @@ function touch(field) {
 }
 
 function checkInput(event) {
+  // Let the control's v-model listener commit the value before validity changes trigger a render.
   const { name, validity } = event.target
   if (name === 'price' || name === 'date') badInput.value[name] = validity.badInput
 }
@@ -118,7 +119,7 @@ async function save() {
       </template>
       <RouterLink :to="{ name: resource }">Back to {{ title }}s</RouterLink>
     </template>
-    <form v-else ref="form" novalidate @input.capture="checkInput" @submit.prevent="save">
+    <form v-else ref="form" novalidate @input="checkInput" @submit.prevent="save">
       <p v-if="submitted && Object.keys(errors).length" ref="summary" tabindex="-1" role="alert">
         Check the highlighted fields. {{ Object.values(errors)[0] }}
       </p>

@@ -3,6 +3,9 @@ Browser checks verified empty lists, missing details and loading and error state
 
 ## Open
 
+- `KI-advanced-sorting-1` (Windows tooling) — Clean installs passed with Node 22.18.0 and npm 8.19.4. Faker requested npm 9 or later and npm reported existing uuid and whatwg-encoding deprecations. See the [test results](../work/done/advanced-sorting/test-report.md#automated-tests).
+- `KI-advanced-sorting-2` (coverage) — [Keyboard and layout checks](../work/done/advanced-sorting/test-report.md#exploratory-checks) used desktop Chromium at 360 and 1280 pixels in both themes. Physical devices, screen readers and cloud IAM were outside the automated checks.
+
 - `KI-dashboard-event-sorting-1` (Windows tooling) — The sandboxed npm 10 offline clean install failed with permission and argument errors. The isolated retry with Node 22.18.0, npm 8.19.4 and `ci --include=optional` succeeded for both packages, with a Faker npm engine warning and dependency deprecation warnings. See the [test report](../work/done/dashboard-event-sorting/test-report.md#automated-tests).
 - `KI-dashboard-event-sorting-2` (display limits) — The dashboard's independent collection reads can reflect different snapshots during concurrent changes. A dashboard left open over midnight uses the previous reference date until the next event read or re-entry.
 

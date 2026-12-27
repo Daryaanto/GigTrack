@@ -2,6 +2,8 @@
 
 ## Open
 
+- `TD-advanced-sorting-1` — Events sorting requires the complete collection. For Task 12, apply every selected direction and the ascending ID tie-breaker globally before limiting results. Bind the cursor to all ordered values and invalidate it when sorting changes. Verify composite indexes and case-insensitive collation across page boundaries using tied records. See the [sorting notes](../work/done/advanced-sorting/tech-debt.md).
+
 - Dashboard scaling consideration — Complete collection reads repeat some relationship lookups. Reassess aggregation and server-side ordering if the catalog grows enough to require pagination. See the [task notes](../work/done/dashboard-event-sorting/tech-debt.md).
 
 - `TD-read-functionality-1` (review ID `TD-read-functionality-F1`, minor) — In `web/src/views/ReadView.vue`, whitespace-only IDs can leave relationship links and blank-name list entries without readable labels. Provide a visible fallback such as the percent-encoded ID. Preserve the raw route parameter and test both link text and destination for each case.

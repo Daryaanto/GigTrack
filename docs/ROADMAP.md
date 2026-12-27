@@ -22,6 +22,18 @@
 - [x] Task 10.a: `dashboard` ([PR #14](https://github.com/Daryaanto/GigTrack/pull/14))
 - [x] Task 10.b: `event-sorting` ([PR #14](https://github.com/Daryaanto/GigTrack/pull/14))
 
+## Roadmap 2 — Supplementary tasks
+
+- [x] Task 11 — Advanced Multi-Criteria Sorting (`advanced-sorting`, +5) ([PR #15](https://github.com/Daryaanto/GigTrack/pull/15))
+- [ ] Task 12 — Infinite Scroll & Pagination (+5)
+- [ ] Task 13 — UI/UX Design & Polish
+- [ ] Task 14 — Assignment Compliance Audit
+- [ ] Task 15 — Real-Time Updates (+5)
+- [ ] Task 16 — Firebase Storage (+5)
+- [ ] Task 17 — Complete Deployment (+10)
+
+The [assignment](https://mihai-gheorghe.gitbook.io/tic/evaluation/individual-assignment) caps the total bonus at 25 points. Listed points are subject to evaluator acceptance. Tasks involving potential infrastructure costs come last.
+
 ## Authentication follow-ups
 
 - Task 7 (`TD-authentication-1`) — Completed in PR #11. Administrator checks cover all catalog writes, including seeded records.

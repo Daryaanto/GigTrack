@@ -54,6 +54,18 @@ async function send(auth, resource, { method, id, body, signal, active }) {
   if (!token) return { kind: 'session' }
   if (active && !active()) return { kind: 'cancelled' }
 
+  async function failedRequest(kind) {
+    // A temporary claim refresh cannot establish whether a dispatched write committed.
+    if (method && !stale() && auth.rolePending) {
+      try {
+        await auth.initialize()
+      } catch {
+        return { kind: stale() ? 'cancelled' : 'session' }
+      }
+    }
+    return blocked() ?? { kind }
+  }
+
   try {
     const options = {
       signal, mode: 'same-origin', redirect: 'error',
@@ -64,7 +76,12 @@ async function send(auth, resource, { method, id, body, signal, active }) {
       options.headers['Content-Type'] = 'application/json'
       options.body = JSON.stringify(body)
     }
-    const response = await fetch(path, options)
+    let response
+    try {
+      response = await fetch(path, options)
+    } catch {
+      return failedRequest(method ? 'network' : 'error')
+    }
     if (method && !stale() && auth.rolePending) await auth.initialize()
     const obsolete = blocked()
     if (obsolete) return obsolete
@@ -74,6 +91,7 @@ async function send(auth, resource, { method, id, body, signal, active }) {
     if (status === 404 && id !== undefined) return { kind: 'missing' }
     if (method && status === 400) return { kind: 'invalid' }
     if (method && status === 409) return { kind: 'conflict' }
+    if (method && (status === 500 || status === 503)) return { kind: 'service' }
     if (!response.ok) return { kind: 'error' }
     if (method === 'DELETE') return { kind: status === 204 ? 'success' : 'error' }
     if (method && status !== (method === 'POST' ? 201 : 200)) return { kind: 'error' }
@@ -86,6 +104,6 @@ async function send(auth, resource, { method, id, body, signal, active }) {
         (method === 'PATCH' && data.id !== id))) return { kind: 'error' }
     return { kind: 'success', data }
   } catch {
-    return blocked() ?? { kind: 'error' }
+    return failedRequest('error')
   }
 }

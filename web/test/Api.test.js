@@ -59,7 +59,7 @@ test('rejects invalid write targets and payload shapes before token access', asy
 })
 
 test.each([[400, 'invalid'], [401, 'session'], [403, 'forbidden'], [404, 'missing'],
-  [409, 'conflict'], [500, 'error'], [503, 'error'], [200, 'error']])(
+  [409, 'conflict'], [500, 'service'], [503, 'service'], [200, 'error']])(
   'delete status %i never leaks response text or retries', async (status, kind) => {
     request.mockResolvedValueOnce(new Response('private', { status }))
     expect(await apiWrite(auth, 'artists', remove)).toEqual({ kind })
@@ -71,12 +71,17 @@ test('wrong status, bad projection, target mismatch and uncertain responses fail
   request.mockResolvedValueOnce(Response.json(data))
     .mockResolvedValueOnce(Response.json({ id: 'a' }, { status: 201 }))
     .mockResolvedValueOnce(new Response('private', { status: 201 }))
-    .mockRejectedValueOnce(new Error('private'))
     .mockResolvedValueOnce(Response.json(data))
-  for (const options of [create, create, create, create, { ...create, method: 'PATCH', id: 'b' }]) {
+  for (const options of [create, create, create, { ...create, method: 'PATCH', id: 'b' }]) {
     expect(await apiWrite(auth, 'artists', options)).toEqual({ kind: 'error' })
   }
-  expect(request).toHaveBeenCalledTimes(5)
+  expect(request).toHaveBeenCalledTimes(4)
+})
+
+test('a rejected POST fetch is distinct from an unreadable response and never replayed', async () => {
+  request.mockRejectedValueOnce(new Error('private'))
+  expect(await apiWrite(auth, 'artists', create)).toEqual({ kind: 'network' })
+  expect(request).toHaveBeenCalledOnce()
 })
 
 test('writes require settled admin access before token acquisition and dispatch', async () => {
@@ -118,6 +123,25 @@ test.each(['fetch', 'json'])('identity changes during %s suppress write success'
     } }
   })
   expect(await apiWrite(auth, 'artists', create)).toEqual({ kind: 'cancelled' })
+})
+
+test.each(['revoked', 'identity', 'abort'])('rejected POST respects %s during claim refresh', async reason => {
+  const controller = new AbortController()
+  const refresh = Promise.withResolvers()
+  request.mockImplementationOnce(async () => {
+    auth.admin = false
+    auth.rolePending = true
+    throw new Error('private')
+  })
+  auth.initialize.mockImplementation(() => auth.rolePending ? refresh.promise : Promise.resolve())
+  const result = apiWrite(auth, 'artists', { ...create, signal: controller.signal })
+  await vi.waitFor(() => expect(auth.initialize).toHaveBeenCalledTimes(2))
+  if (reason === 'identity') auth.generation++
+  if (reason === 'abort') controller.abort()
+  auth.rolePending = false
+  refresh.resolve()
+  expect(await result).toEqual({ kind: reason === 'revoked' ? 'forbidden' : 'cancelled' })
+  expect(request).toHaveBeenCalledOnce()
 })
 
 test.each([true, false])('waits for claim refresh during delete, restored admin %s', async admin => {

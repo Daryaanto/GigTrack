@@ -133,3 +133,13 @@ test('notices are single-use and discarded on diversion', () => {
   expect(catalog.takeNotice('/artists')).toBe('Deleted')
   expect(catalog.takeNotice('/artists')).toBeUndefined()
 })
+
+test('discarding an older navigation never consumes the latest notice', () => {
+  const owner = catalog.announce('/artists', 'First')
+  catalog.announce('/artists', 'Second')
+  catalog.discardNotice(owner)
+  expect(catalog.takeNotice('/artists')).toBe('Second')
+  const current = catalog.announce('/tickets', 'Saved')
+  catalog.discardNotice(current)
+  expect(catalog.takeNotice('/tickets')).toBeUndefined()
+})

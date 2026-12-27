@@ -64,6 +64,12 @@
 - `frontend-crud` — `useMutation.js` checks the originating route and session before navigation or feedback. A dispatched write can still invalidate reads after navigation. `ReadView.vue` ties pending deletion to the confirmed collection and ID so another detail never inherits its status.
 - `frontend-crud` — `DeleteRecord.vue` uses inline confirmation with initial focus on Cancel and focus restoration on dismissal. A 409 keeps the detail visible for explicit dependency changes. Form spacing lets keyboard and pointer users scroll actions above the fixed Auth emulator warning.
 
+- `validation-feedback` — `catalogForm.js` returns errors by field so Vue can show multiple linked messages and focus the first invalid control. Reusing the existing form bindings avoids a library and gives more control than native popups, at the cost of managing interaction and focus explicitly.
+- `validation-feedback` — `CatalogFormView.vue` checks native validity as input bubbles so Vue receives date and price edits first. Save and Cancel suppress primary mouse-down focus transfer so blur messages cannot move the buttons before the click.
+- `validation-feedback` — After a 400, event and ticket editors refresh the full parent list. The extra GET identifies missing selections without parsing server prose or extending the API. Other rejections receive general guidance. Express validation and the data model stay unchanged.
+- `validation-feedback` — `api.js` rechecks cancellation and authorization after pending claims resolve. `useMutation.js` offers catalog inspection for uncertain writes because replay could duplicate a committed change.
+- `validation-feedback` — Pinia assigns each notice an owner so failed navigation cannot erase a later confirmation. Unlike timed alerts, these messages stay available for dismissal and require `ReadView.vue` to consume each notice once at its destination.
+
 ## Planned decisions
 
 - Consider verified UID ownership for future personal data such as favorites, saved events and My Tickets.

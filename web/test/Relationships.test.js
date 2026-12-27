@@ -55,7 +55,7 @@ async function mount({ record, resource = 'events', lookup } = {}) {
   async function set(selector, value) {
     const field = find(selector)
     field.value = value
-    field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input'))
+    field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
     await nextTick()
   }
   const button = text => [...host.querySelectorAll('main button')].find(item => item.textContent === text)
@@ -70,7 +70,7 @@ test('create a ticket by venue search and send a numeric price once', async () =
   expect(find('#ticket-price').type).toBe('number')
   expect(find('#ticket-price').required).toBe(true)
   expect(find('#ticket-price').step).toBe('any')
-  expect(button('Save').disabled).toBe(true)
+  expect(find('[aria-invalid=true]')).toBeNull()
   await set('#relationship-search', 'STAGE 299')
   const choices = find('#relationship').options
   expect(choices.length).toBe(2)
@@ -137,16 +137,19 @@ test('ticket keeps edited price on 400 and requires a replacement for a vanished
   button('Save').click()
   await vi.waitFor(() => expect(find('form').textContent).toContain('Unavailable event'))
   expect(find('#ticket-price').value).toBe('31.5')
-  expect(button('Save').disabled).toBe(true)
+  expect(find('#relationship').getAttribute('aria-describedby')).toBe('relationship-error')
   await set('#relationship', 'event-1')
   button('Save').click()
   await vi.waitFor(() => expect(find('dl')?.textContent).toContain('31.5'))
   expect(find('dl').textContent).toContain('event-1')
 })
 
-test.each(['', ' ', -1, 0, 'Infinity', NaN, '1e500'])('reject ticket price %s', price => {
+test.each([
+  ['', 'Enter a price'], [' ', 'Enter a price'], [-1, 'greater than zero'], [0, 'greater than zero'],
+  ['Infinity', 'finite number'], [NaN, 'finite number'], ['1e500', 'finite number']
+])('reject ticket price %s', (price, message) => {
   expect(submission('tickets', { ...ticket, price }, null, { kind: 'list', rows: events }).error)
-    .toContain('greater than zero')
+    .toContain(message)
 })
 
 test('create a festival with four distinct artists through searchable choices', async () => {
@@ -157,7 +160,7 @@ test('create a festival with four distinct artists through searchable choices', 
   expect(find('#event-date').type).toBe('date')
   expect(find('#venue').required).toBe(true)
   expect(find('#event-type').value).toBe('concert')
-  expect(button('Save').disabled).toBe(true)
+  expect(find('[aria-invalid=true]')).toBeNull()
   await set('#catalog-name', 'Live')
   await set('#venue', 'Field')
   await set('#event-date', '2028-02-29')
@@ -170,7 +173,7 @@ test('create a festival with four distinct artists through searchable choices', 
   expect(find('form').textContent).toContain('No matching')
   await set('#event-type', 'festival')
   expect(find('li').textContent).toContain('Artist 99')
-  expect(button('Save').disabled).toBe(true)
+  expect(find('#relationship').getAttribute('aria-describedby')).toBe('relationship-error')
   for (const id of ['artist-0', 'artist-1', 'artist-2']) {
     await set('#relationship', id)
     button('Add artist').click()
@@ -198,7 +201,7 @@ test('festival edit requires explicit concert reselection and preserves untouche
   expect(find('#event-type').value).toBe('festival')
   await set('#event-type', 'concert')
   expect(find('form').textContent).toContain('lineup cleared')
-  expect(button('Save').disabled).toBe(true)
+  expect(find('#relationship').getAttribute('aria-describedby')).toBe('relationship-error')
   await set('#relationship', 'artist-9')
   button('Save').click()
   await vi.waitFor(() => expect(find('dl')?.textContent).toContain('concert'))
@@ -226,6 +229,30 @@ test('loading, failed and empty artist choices block saves and support retry and
   expect(writes).not.toHaveBeenCalled()
 })
 
+test('failed refresh after rejection permits retry, replacement and resubmission', async () => {
+  const lookup = vi.fn().mockResolvedValueOnce(Response.json(events.slice(0, 3)))
+    .mockRejectedValueOnce(new Error('private'))
+    .mockResolvedValueOnce(Response.json(events.slice(0, 1)))
+    .mockResolvedValueOnce(Response.json(events.slice(0, 2)))
+  const { find, set, button, writes } = await mount({ resource: 'tickets', record: ticket, lookup })
+  await vi.waitFor(() => expect(find('#relationship')).toBeTruthy())
+  writes.mockResolvedValueOnce(new Response('private', { status: 400 }))
+  await set('#ticket-price', '29')
+  button('Save').click()
+  await vi.waitFor(() => expect(find('form').textContent).toContain('Could not load events'))
+  expect(find('#relationship-error')).toBeNull()
+  button('Retry').click()
+  await vi.waitFor(() => expect(find('#relationship-error')?.textContent).toMatch(/available event/))
+  button('Retry').click()
+  await vi.waitFor(() => expect(find('option[value="event-1"]')).toBeTruthy())
+  expect(find('#ticket-price').value).toBe('29')
+  await set('#relationship', 'event-1')
+  expect(find('[role=alert]')).toBeNull()
+  button('Save').click()
+  await vi.waitFor(() => expect(find('dl')?.textContent).toContain('29'))
+  expect(writes).toHaveBeenCalledTimes(2)
+})
+
 test('400 refreshes vanished artists and preserves other edits until replacement', async () => {
   const lookup = vi.fn().mockResolvedValueOnce(Response.json(artists))
     .mockResolvedValueOnce(Response.json(artists.slice(3)))
@@ -236,7 +263,7 @@ test('400 refreshes vanished artists and preserves other edits until replacement
   button('Save').click()
   await vi.waitFor(() => expect(find('form').textContent).toContain('Unavailable artist'))
   expect(find('#venue').value).toBe('New venue')
-  expect(button('Save').disabled).toBe(true)
+  expect(find('#relationship').getAttribute('aria-describedby')).toBe('relationship-error')
   await set('#relationship', 'artist-7')
   button('Save').click()
   await vi.waitFor(() => expect(find('dl')?.textContent).toContain('New venue'))
@@ -249,3 +276,67 @@ test.each([{ venue: '  ' }, { date: '2027-02-29' }, { type: 'festival' }, { type
     const result = submission('events', { ...concert, ...changes }, null, { kind: 'list', rows: artists })
     expect(result.error).toBeTruthy()
   })
+
+test('invalid Save links all event errors, focuses the first and preserves corrections', async () => {
+  const { find, button, set, writes } = await mount()
+  await vi.waitFor(() => expect(find('#relationship')).toBeTruthy())
+  await set('#relationship-search', 'Artist')
+  expect(find('.field-error')).toBeNull()
+  button('Save').click()
+  await nextTick()
+  await nextTick()
+  expect(document.activeElement).toBe(find('#catalog-name'))
+  expect(find('[role=alert]')).toBeTruthy()
+  for (const id of ['catalog-name', 'venue', 'event-date', 'relationship']) {
+    const field = find('#' + id)
+    expect(field.labels.length).toBe(1)
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(find('#' + field.getAttribute('aria-describedby')).textContent).toBeTruthy()
+  }
+  find('#venue').focus()
+  await set('#venue', 'Hall')
+  expect(document.activeElement).toBe(find('#venue'))
+  expect(find('#venue').hasAttribute('aria-describedby')).toBe(false)
+  expect(find('#venue').getAttribute('aria-invalid')).toBe('false')
+  expect(find('#date-error')).toBeTruthy()
+  expect(writes).not.toHaveBeenCalled()
+})
+
+test('incomplete numeric input cannot submit the previous price', async () => {
+  const { find, set, button, writes } = await mount({ resource: 'tickets', record: ticket })
+  await vi.waitFor(() => expect(find('#relationship')?.value).toBe(ticket.eventId))
+  const price = find('#ticket-price')
+  Object.defineProperty(price, 'validity', { configurable: true, value: { badInput: true } })
+  await set('#ticket-price', '45')
+  button('Save').click()
+  await nextTick()
+  expect(find('#price-error').textContent).toMatch(/complete number/)
+  expect(price.getAttribute('aria-describedby')).toBe('price-error')
+  expect(writes).not.toHaveBeenCalled()
+  delete price.validity
+  await set('#ticket-price', '45.5')
+  expect(find('#price-error')).toBeNull()
+  expect(price.value).toBe('45.5')
+  button('Save').click()
+  await vi.waitFor(() => expect(writes).toHaveBeenCalledOnce())
+  expect(JSON.parse(writes.mock.calls[0][1].body)).toEqual({ price: 45.5 })
+})
+
+test('a corrected native date replaces the previous edit value in the PATCH', async () => {
+  const { find, set, button, writes } = await mount({ record: concert })
+  await vi.waitFor(() => expect(find('#relationship')?.value).toBe('artist-2'))
+  const date = find('#event-date')
+  Object.defineProperty(date, 'validity', { configurable: true, value: { badInput: true } })
+  await set('#event-date', '')
+  button('Save').click()
+  await nextTick()
+  expect(find('#date-error').textContent).toMatch(/complete calendar date/)
+  expect(writes).not.toHaveBeenCalled()
+  delete date.validity
+  await set('#event-date', '2024-02-29')
+  expect(date.value).toBe('2024-02-29')
+  expect(find('#date-error')).toBeNull()
+  button('Save').click()
+  await vi.waitFor(() => expect(writes).toHaveBeenCalledOnce())
+  expect(JSON.parse(writes.mock.calls[0][1].body)).toEqual({ date: '2024-02-29' })
+})

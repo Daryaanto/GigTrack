@@ -17,6 +17,7 @@ async function mount(path, admin = true) {
   auth.admin = admin
   const router = createAppRouter(pinia, createMemoryHistory())
   const host = document.createElement('div')
+  document.body.append(host)
   const find = selector => host.querySelector('main ' + selector)
   let artist = { id: 'seed', name: ' Original ' }
   const writes = vi.fn(async (url, options) => {
@@ -26,6 +27,7 @@ async function mount(path, admin = true) {
   const request = vi.fn(async (url, options) => {
     if (options.method) return writes(url, options)
     if (url.endsWith('/missing')) return new Response(null, { status: 404 })
+    if (url.endsWith('/another')) return Response.json({ ...artist, id: 'another' })
     return Response.json(url.endsWith('/artists') ? [artist] : artist)
   })
   vi.stubGlobal('fetch', request)
@@ -34,6 +36,7 @@ async function mount(path, admin = true) {
   app.mount(host)
   onTestFinished(() => {
     app.unmount()
+    host.remove()
     disposePinia(pinia)
     vi.unstubAllGlobals()
   })
@@ -112,6 +115,7 @@ test.each([[400, /values/], [401, /session/], [403, /access/], [500, /retrying/]
     submit()
     await vi.waitFor(() => expect(writes).toHaveBeenCalledOnce())
     expect(find('fieldset').disabled).toBe(true)
+    expect(find('fieldset').getAttribute('aria-busy')).toBe('true')
     expect(find('[role=status]').textContent).toContain('Saving')
     pending.resolve(new Response('private', { status }))
     await vi.waitFor(() => expect(find('[role=alert]')?.textContent).toMatch(message))
@@ -119,6 +123,51 @@ test.each([[400, /values/], [401, /session/], [403, /access/], [500, /retrying/]
     expect(find('[role=status]')).toBeNull()
     expect(router.currentRoute.value.path).toBe('/artists/actions/new')
   })
+
+test.each(['network', 'malformed', 'service'])('uncertain %s creation offers inspection without replay', async kind => {
+  const { find, fill, submit, writes } = await mount('/artists/actions/new')
+  if (kind === 'network') writes.mockRejectedValueOnce(new Error('private'))
+  else writes.mockResolvedValueOnce(new Response('private', { status: kind === 'service' ? 503 : 201 }))
+  fill('Preserved')
+  submit()
+  await vi.waitFor(() => expect(find('a[target="_blank"]')).toBeTruthy())
+  const link = find('a[target="_blank"]')
+  expect(link.getAttribute('href')).toBe('/artists')
+  expect(link.rel).toBe('noopener')
+  expect(find('input').value).toBe('Preserved')
+  expect(find('form').textContent).not.toMatch(/private|created/)
+  expect(find('[role=alert]').textContent).toMatch(/before retrying/)
+  if (kind === 'network') expect(find('[role=alert]').textContent).toMatch(/Connection/)
+  expect(writes).toHaveBeenCalledOnce()
+})
+
+test('a rejected draft can be corrected without inferring fields from server text', async () => {
+  const { find, fill, submit, writes } = await mount('/artists/actions/new')
+  writes.mockResolvedValueOnce(Response.json({ error: 'private name error' }, { status: 400 }))
+  fill('First')
+  submit()
+  await vi.waitFor(() => expect(find('[role=alert]')?.textContent).toMatch(/rejected/))
+  expect(find('.field-error')).toBeNull()
+  expect(find('form').textContent).not.toContain('private')
+  fill('Second')
+  await nextTick()
+  expect(find('[role=alert]')).toBeNull()
+  submit()
+  await vi.waitFor(() => expect(find('dl')?.textContent).toContain('Second'))
+  expect(writes).toHaveBeenCalledTimes(2)
+})
+
+test('a missing PATCH target offers the list without recreating the record', async () => {
+  const { find, fill, submit, writes } = await mount('/artists/seed/edit')
+  await vi.waitFor(() => expect(find('input')).toBeTruthy())
+  writes.mockResolvedValueOnce(new Response(null, { status: 404 }))
+  fill('Change')
+  submit()
+  await vi.waitFor(() => expect(find('form')).toBeNull())
+  expect(find('a').getAttribute('href')).toBe('/artists')
+  expect(find('[role=alert]').textContent).toMatch(/not found/)
+  expect(writes).toHaveBeenCalledOnce()
+})
 
 test('missing edit record offers a safe return', async () => {
   const { find } = await mount('/artists/missing/edit')
@@ -140,6 +189,32 @@ test('read-only and unresolved roles have no management links', async () => {
   await router.push('/artists/seed')
   await vi.waitFor(() => expect(find('dl')).toBeTruthy())
   expect(find('a[href$="/edit"]')).toBeNull()
+})
+
+test.each(['fetch', 'json'])('a rejected %s during claim refresh retains uncertain creation guidance', async phase => {
+  const { auth, find, fill, submit, writes } = await mount('/artists/actions/new')
+  const failure = Promise.withResolvers()
+  const refresh = Promise.withResolvers()
+  const decode = vi.fn(() => failure.promise)
+  if (phase === 'fetch') writes.mockReturnValueOnce(failure.promise)
+  else writes.mockResolvedValueOnce({ ok: true, status: 201, json: decode })
+  fill('Preserved')
+  submit()
+  await vi.waitFor(() => expect(phase === 'fetch' ? writes : decode).toHaveBeenCalledOnce())
+  auth.initialize = vi.fn(() => refresh.promise)
+  auth.rolePending = true
+  auth.admin = false
+  failure.reject(new Error('private'))
+  await vi.waitFor(() => expect(auth.initialize).toHaveBeenCalled())
+  expect(find('form')).toBeNull()
+  auth.admin = true
+  auth.rolePending = false
+  refresh.resolve()
+  await vi.waitFor(() => expect(find('[role=alert]')?.textContent).toMatch(/before retrying/))
+  expect(find('a[target="_blank"]').getAttribute('href')).toBe('/artists')
+  expect(find('input').value).toBe('Preserved')
+  expect(find('form').textContent).not.toMatch(/private|created|permission/)
+  expect(writes).toHaveBeenCalledOnce()
 })
 
 test('a same-account refresh during save hides controls and retains a failed draft', async () => {
@@ -221,4 +296,66 @@ test('a late save refreshes catalog data without redirecting a remounted form', 
   await vi.waitFor(() => expect(catalog.pending).toBe(false))
   expect(find('input').value).toBe('')
   expect(router.currentRoute.value.path).toBe('/artists/actions/new')
+})
+
+test.each(['Save', 'Cancel'])('%s keeps focus stable on primary mouse down and acts on click', async action => {
+  const { find, fill, router, writes } = await mount('/artists/actions/new')
+  fill('   ')
+  find('input').focus()
+  const button = find(action === 'Save' ? 'button[type=submit]' : '.actions button[type=button]')
+  const down = new MouseEvent('mousedown', { button: 0, bubbles: true, cancelable: true })
+  button.dispatchEvent(down)
+  expect(down.defaultPrevented).toBe(true)
+  expect(document.activeElement).toBe(find('input'))
+  expect(find('[role=alert]')).toBeNull()
+  expect(router.currentRoute.value.path).toBe('/artists/actions/new')
+  button.click()
+  if (action === 'Save') {
+    await nextTick()
+    expect(find('[role=alert]').textContent).toMatch(/name/)
+    expect(find('input').getAttribute('aria-describedby')).toBe('name-error')
+  } else {
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/artists'))
+  }
+  expect(writes).not.toHaveBeenCalled()
+})
+
+test('name validation begins on blur and resets between records and modes', async () => {
+  const { find, fill, router, submit, writes } = await mount('/artists/actions/new')
+  fill('  ')
+  await nextTick()
+  expect(find('.field-error')).toBeNull()
+  find('input').dispatchEvent(new Event('blur'))
+  await nextTick()
+  expect(find('#name-error').textContent).toMatch(/spaces/)
+  expect(find('input').getAttribute('aria-describedby')).toBe('name-error')
+  fill('Band')
+  await nextTick()
+  expect(find('#name-error')).toBeNull()
+  for (const path of ['/artists/seed/edit', '/artists/another/edit', '/artists/actions/new']) {
+    fill('')
+    submit()
+    await nextTick()
+    expect(find('[role=alert]')).toBeTruthy()
+    await router.push(path)
+    await vi.waitFor(() => expect(find('input')).toBeTruthy())
+    expect(find('.field-error')).toBeNull()
+    expect(find('[role=alert]')).toBeNull()
+  }
+  expect(writes).not.toHaveBeenCalled()
+})
+
+test('aborted navigation after a successful creation retires the form and queued notice', async () => {
+  const { router, submit, fill, find, writes, catalog } = await mount('/artists/actions/new')
+  router.beforeEach(to => to.name !== 'artists-detail')
+  const form = find('form')
+  fill('Saved once')
+  submit()
+  await vi.waitFor(() => expect(find('[role=status]')?.textContent).toContain('created'))
+  expect(find('form')).toBeNull()
+  expect(find('a').getAttribute('href')).toBe('/artists')
+  expect(catalog.takeNotice('/artists/seed')).toBeUndefined()
+  form.dispatchEvent(new Event('submit', { cancelable: true }))
+  await nextTick()
+  expect(writes).toHaveBeenCalledOnce()
 })

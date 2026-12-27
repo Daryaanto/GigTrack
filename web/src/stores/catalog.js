@@ -83,6 +83,11 @@ export const useCatalogStore = defineStore('catalog', () => {
 
   function announce(path, message) {
     notice = { path, message, generation: auth.generation }
+    return notice
+  }
+
+  function discardNotice(owner) {
+    if (notice === owner) notice = undefined
   }
 
   function takeNotice(path) {
@@ -91,5 +96,5 @@ export const useCatalogStore = defineStore('catalog', () => {
     if (saved?.generation === auth.generation && saved.path === path) return saved.message
   }
 
-  return { revision, pending, load, create, update, remove, invalidate, announce, takeNotice }
+  return { revision, pending, load, create, update, remove, invalidate, announce, takeNotice, discardNotice }
 })

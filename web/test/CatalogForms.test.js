@@ -189,6 +189,32 @@ test('read-only and unresolved roles have no management links', async () => {
   expect(find('a[href$="/edit"]')).toBeNull()
 })
 
+test.each(['fetch', 'json'])('a rejected %s during claim refresh retains uncertain creation guidance', async phase => {
+  const { auth, find, fill, submit, writes } = await mount('/artists/actions/new')
+  const failure = Promise.withResolvers()
+  const refresh = Promise.withResolvers()
+  const decode = vi.fn(() => failure.promise)
+  if (phase === 'fetch') writes.mockReturnValueOnce(failure.promise)
+  else writes.mockResolvedValueOnce({ ok: true, status: 201, json: decode })
+  fill('Preserved')
+  submit()
+  await vi.waitFor(() => expect(phase === 'fetch' ? writes : decode).toHaveBeenCalledOnce())
+  auth.initialize = vi.fn(() => refresh.promise)
+  auth.rolePending = true
+  auth.admin = false
+  failure.reject(new Error('private'))
+  await vi.waitFor(() => expect(auth.initialize).toHaveBeenCalled())
+  expect(find('form')).toBeNull()
+  auth.admin = true
+  auth.rolePending = false
+  refresh.resolve()
+  await vi.waitFor(() => expect(find('[role=alert]')?.textContent).toMatch(/before retrying/))
+  expect(find('a[target="_blank"]').getAttribute('href')).toBe('/artists')
+  expect(find('input').value).toBe('Preserved')
+  expect(find('form').textContent).not.toMatch(/private|created|permission/)
+  expect(writes).toHaveBeenCalledOnce()
+})
+
 test('a same-account refresh during save hides controls and retains a failed draft', async () => {
   const { auth, find, fill, submit, writes } = await mount('/artists/actions/new')
   const pending = Promise.withResolvers()

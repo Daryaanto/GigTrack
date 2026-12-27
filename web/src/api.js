@@ -54,6 +54,18 @@ async function send(auth, resource, { method, id, body, signal, active }) {
   if (!token) return { kind: 'session' }
   if (active && !active()) return { kind: 'cancelled' }
 
+  async function failedRequest(kind) {
+    // A temporary claim refresh cannot establish whether a dispatched write committed.
+    if (method && !stale() && auth.rolePending) {
+      try {
+        await auth.initialize()
+      } catch {
+        return { kind: stale() ? 'cancelled' : 'session' }
+      }
+    }
+    return blocked() ?? { kind }
+  }
+
   try {
     const options = {
       signal, mode: 'same-origin', redirect: 'error',
@@ -68,7 +80,7 @@ async function send(auth, resource, { method, id, body, signal, active }) {
     try {
       response = await fetch(path, options)
     } catch {
-      return blocked() ?? { kind: method ? 'network' : 'error' }
+      return failedRequest(method ? 'network' : 'error')
     }
     if (method && !stale() && auth.rolePending) await auth.initialize()
     const obsolete = blocked()
@@ -92,6 +104,6 @@ async function send(auth, resource, { method, id, body, signal, active }) {
         (method === 'PATCH' && data.id !== id))) return { kind: 'error' }
     return { kind: 'success', data }
   } catch {
-    return blocked() ?? { kind: 'error' }
+    return failedRequest('error')
   }
 }

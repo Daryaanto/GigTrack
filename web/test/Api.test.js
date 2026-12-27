@@ -125,6 +125,25 @@ test.each(['fetch', 'json'])('identity changes during %s suppress write success'
   expect(await apiWrite(auth, 'artists', create)).toEqual({ kind: 'cancelled' })
 })
 
+test.each(['revoked', 'identity', 'abort'])('rejected POST respects %s during claim refresh', async reason => {
+  const controller = new AbortController()
+  const refresh = Promise.withResolvers()
+  request.mockImplementationOnce(async () => {
+    auth.admin = false
+    auth.rolePending = true
+    throw new Error('private')
+  })
+  auth.initialize.mockImplementation(() => auth.rolePending ? refresh.promise : Promise.resolve())
+  const result = apiWrite(auth, 'artists', { ...create, signal: controller.signal })
+  await vi.waitFor(() => expect(auth.initialize).toHaveBeenCalledTimes(2))
+  if (reason === 'identity') auth.generation++
+  if (reason === 'abort') controller.abort()
+  auth.rolePending = false
+  refresh.resolve()
+  expect(await result).toEqual({ kind: reason === 'revoked' ? 'forbidden' : 'cancelled' })
+  expect(request).toHaveBeenCalledOnce()
+})
+
 test.each([true, false])('waits for claim refresh during delete, restored admin %s', async admin => {
   request.mockImplementationOnce(async () => {
     auth.admin = false

@@ -100,6 +100,28 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
       expect(allText('dd')).toEqual([artists[0].id, artists[0].name])
 
       await list('events', events.map(row => row.name))
+      async function checkOrder(expectedIds) {
+        await router.push('/events')
+        await vi.waitFor(() => expect(host.querySelector('#event-sort')?.value).toBe('date-desc'),
+          { timeout: 12_000 })
+        const persisted = await apiGet(auth, 'events')
+        expect(persisted.kind).toBe('success')
+        const byDate = [...persisted.data].sort((a, b) => b.date.localeCompare(a.date))
+        expect(byDate.map(row => row.id)).toEqual(expectedIds)
+        const links = [...host.querySelectorAll('main ul a')]
+        expect(links.map(link => link.getAttribute('href'))).toEqual(
+          expectedIds.map(id => '/events/' + encodeURIComponent(id)))
+        expect(allText('main ul a')).toEqual(byDate.map(row => row.name))
+      }
+      if (process.env.GIGTRACK_CRUD_INTEGRATION === '1') {
+        expect(allText('main ul a')).toEqual(['Solo', 'Open Air'])
+        expect(host.querySelector('main a[href$="/new"]')).toBeNull()
+        const select = host.querySelector('#event-sort')
+        select.value = 'date-desc'
+        select.dispatchEvent(new Event('change'))
+        await nextTick()
+        await checkOrder(events.map(row => row.id))
+      }
       await detail('events', events[0], events[0].name)
       checkEvent(events[0])
 
@@ -147,7 +169,8 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
       await changeRole('grant')
       if (process.env.GIGTRACK_CRUD_INTEGRATION === '1') {
         try {
-          await linkedCrud(host, router, auth, created, writes, dashboard, artists[1].id)
+          await linkedCrud(host, router, auth, created, writes, dashboard, artists[1].id,
+            checkOrder, events.map(row => row.id))
         } finally {
           for (const [resource, id] of [...created].reverse()) {
             const result = await apiWrite(auth, resource, { method: 'DELETE', id })
@@ -177,7 +200,8 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
   120_000
 )
 
-async function linkedCrud(host, router, auth, created, writes, dashboard, secondArtist) {
+async function linkedCrud(host, router, auth, created, writes, dashboard, secondArtist,
+  checkOrder, originalIds) {
   const find = selector => host.querySelector('main ' + selector)
   const wait = check => vi.waitFor(check, { timeout: 12_000 })
   const button = text => [...host.querySelectorAll('main button')].find(node => node.textContent === text)
@@ -290,6 +314,7 @@ async function linkedCrud(host, router, auth, created, writes, dashboard, second
     name: 'Concert ' + suffix, venue: 'Hall', date: '2096-02-29', type: 'concert', artistIds: [artist]
   }
   const event = await save('events', concert)
+  await checkOrder([event, ...originalIds])
   await dashboard(concert)
   const preview = find('ol a[href="/events/' + event + '"]')
   expect(preview.textContent).toBe(concert.name)
@@ -300,6 +325,7 @@ async function linkedCrud(host, router, auth, created, writes, dashboard, second
     artistIds: [created.get('artists'), secondArtist],
   }
   await save('events', festival, true)
+  await checkOrder([...originalIds, event])
   await dashboard(festival)
   expect(find('ol a[href="/events/' + event + '"]')).toBeNull()
   await save('tickets', { eventId: event, price: 12.5 })
@@ -310,6 +336,7 @@ async function linkedCrud(host, router, auth, created, writes, dashboard, second
   await remove('events', true)
   for (const resource of ['tickets', 'events', 'artists']) {
     await remove(resource)
+    if (resource === 'events') await checkOrder(originalIds)
     await dashboard(created.has('events') ? festival : undefined)
     expect(find('ol a[href="/events/' + event + '"]')).toBeNull()
   }

@@ -6,6 +6,7 @@ import { createMemoryHistory } from 'vue-router'
 import App from '../src/App.vue'
 import { createAppRouter } from '../src/router.js'
 import { useAuthStore } from '../src/stores/auth.js'
+import { useCatalogStore } from '../src/stores/catalog.js'
 
 let changeIdentity
 vi.mock('../src/firebase-auth.js', () => ({ browserAuth: () => ({
@@ -61,7 +62,7 @@ async function mount(path, admin = false) {
   app.mount(host)
   await settle()
   const main = host.querySelector('main')
-  return { calls, router, main, auth, button: label =>
+  return { calls, router, main, auth, catalog: useCatalogStore(pinia), button: label =>
     [...main.querySelectorAll('button')].find(item => item.textContent === label) }
 }
 
@@ -73,6 +74,109 @@ async function settle() {
   await new Promise(resolve => setTimeout(resolve, 0))
   await nextTick()
 }
+
+const earlier = { ...event, id: 'earlier', date: '2027-12-31', type: 'concert', name: 'Solo', venue: 'Arena' }
+const eventRows = [event, earlier]
+
+async function chooseOrder(main, key) {
+  const select = main.querySelector('#event-sort')
+  select.value = key
+  select.dispatchEvent(new Event('change'))
+  await nextTick()
+  expect(select.value).toBe(key)
+}
+
+test.each([false, true])('T6 accessible event ordering without extra requests, admin=%s', async admin => {
+  const { calls, main, router } = await mount('/events', admin)
+  expect(main.querySelector('select')).toBeNull()
+  calls[0].resolve(response(eventRows))
+  await settle()
+  const select = main.querySelector('#event-sort')
+  expect(select.labels[0].textContent).toBe('Sort events')
+  expect(select.value).toBe('date-asc')
+  expect([...select.options].map(option => option.value)).toEqual([
+    'date-asc', 'date-desc', 'name-asc', 'name-desc', 'type-asc', 'type-desc', 'venue-asc', 'venue-desc',
+  ])
+  expect(!!main.querySelector('a[href="/events/actions/new"]')).toBe(admin)
+  const links = () => [...main.querySelectorAll('li a')].map(link => link.getAttribute('href'))
+  const first = '/events/earlier'
+  const second = '/events/' + encodeURIComponent(id)
+  expect(links()).toEqual([first, second])
+  expect(main.parentElement.dataset.theme).toBe('light')
+  main.parentElement.querySelector('button').click()
+  await nextTick()
+  expect(main.parentElement.dataset.theme).toBe('dark')
+  for (const key of ['date-desc', 'name-asc', 'type-desc', 'venue-desc']) {
+    await chooseOrder(main, key)
+    expect(links()).toEqual([second, first])
+  }
+  for (const key of ['venue-asc', 'type-asc', 'name-desc', 'date-asc']) {
+    await chooseOrder(main, key)
+    expect(links()).toEqual([first, second])
+  }
+  expect(calls).toHaveLength(1)
+  await chooseOrder(main, 'date-desc')
+  main.querySelector('li a').click()
+  await settle()
+  expect(router.currentRoute.value.params.id).toBe(id)
+  calls.at(-1).resolve(response(event))
+  await settle()
+  expect(main.querySelector('select')).toBeNull()
+  await router.push('/events')
+  await settle()
+  calls.at(-1).resolve(response(eventRows))
+  await settle()
+  expect(main.querySelector('#event-sort').value).toBe('date-desc')
+  expect(links()).toEqual([second, first])
+})
+
+test('T6 empty Events supports sorting while other lists have no selector', async () => {
+  const { calls, main, router } = await mount('/events')
+  calls[0].resolve(response([]))
+  await settle()
+  expect(main.textContent).toContain('No events yet.')
+  await chooseOrder(main, 'name-desc')
+  for (const [path, row] of [['/artists', artist], ['/tickets', ticket]]) {
+    await router.push(path)
+    await settle()
+    calls.at(-1).resolve(response([row]))
+    await settle()
+    expect(main.querySelector('select')).toBeNull()
+    expect(main.querySelectorAll('li')).toHaveLength(1)
+  }
+})
+
+test('T6 revision and role loss retain order, stale replies and session changes cannot restore it', async () => {
+  const { calls, catalog, main } = await mount('/events', true)
+  calls[0].resolve(response(eventRows))
+  await settle()
+  await chooseOrder(main, 'name-desc')
+  catalog.invalidate()
+  await settle()
+  const stale = calls.at(-1)
+  await changeIdentity({ uid: 'reader', email: 'reader@example.test' })
+  await settle()
+  expect(stale.signal.aborted).toBe(true)
+  calls.at(-1).resolve(response(eventRows))
+  await settle()
+  expect(main.querySelector('#event-sort').value).toBe('name-desc')
+  expect(main.querySelector('li a').textContent).toBe('Solo')
+  expect(main.querySelector('a[href="/events/actions/new"]')).toBeNull()
+  stale.resolve(response([]))
+  await settle()
+  expect(main.querySelectorAll('li')).toHaveLength(2)
+  expect(useCatalogStore(createPinia()).eventSort).toBe('date-asc')
+  await changeIdentity({ uid: 'next', email: 'next@example.test' })
+  await settle()
+  calls.at(-1).resolve(response(eventRows))
+  await settle()
+  expect(main.querySelector('#event-sort').value).toBe('date-asc')
+  await chooseOrder(main, 'venue-desc')
+  await changeIdentity(null)
+  await settle()
+  expect(catalog.eventSort).toBe('date-asc')
+  expect(main.querySelector('select')).toBeNull()
+})
 
 async function openDelete(resource = 'artists', row = artist) {
   const view = await mount('/' + resource + '/' + encodeURIComponent(id), true)

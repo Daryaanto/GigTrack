@@ -3,10 +3,12 @@ import { onScopeDispose, ref, watch } from 'vue'
 import { apiGet, apiWrite } from '../api.js'
 import { validId, validRecord } from '../catalogRecords.js'
 import { useAuthStore } from './auth.js'
+import { defaultEventSort } from '../eventSort.js'
 
 export const useCatalogStore = defineStore('catalog', () => {
   const auth = useAuthStore()
   const revision = ref(0)
+  const eventSort = ref(defaultEventSort)
   const pending = ref(false)
   let operation
   let notice
@@ -23,7 +25,10 @@ export const useCatalogStore = defineStore('catalog', () => {
     invalidate()
   }
 
-  watch(() => auth.generation, reset, { flush: 'sync' })
+  watch(() => auth.generation, () => {
+    eventSort.value = defaultEventSort
+    reset()
+  }, { flush: 'sync' })
   // The token observer briefly clears admin before setting rolePending.
   let wasAdmin = auth.admin
   watch([() => auth.admin, () => auth.rolePending], ([admin, resolving]) => {
@@ -96,5 +101,5 @@ export const useCatalogStore = defineStore('catalog', () => {
     if (saved?.generation === auth.generation && saved.path === path) return saved.message
   }
 
-  return { revision, pending, load, create, update, remove, invalidate, announce, takeNotice, discardNotice }
+  return { revision, eventSort, pending, load, create, update, remove, invalidate, announce, takeNotice, discardNotice }
 })

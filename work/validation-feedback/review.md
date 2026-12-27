@@ -1,19 +1,19 @@
 ---
 task: validation-feedback
 artifact: review
-round: 1
+round: 2
 plan_version: 1
-reviewed_commit: d8d20ff
-verdict: changes-requested
+reviewed_commit: ba7fb8d
+verdict: approved
 ---
 
-# Code review: validation-feedback, round 1
+# Code review: validation-feedback, round 2
 
 ## Reviewed
 
-- `git diff main...d8d20ff` covered 22 files, +925 / -91 lines. The task branch was clean and the development log was done. The whitespace check passed.
-- The production build passed with 68 modules. API tests had 81 passes, zero failures and one skip. Vitest had 193 passes, zero failures and one skip. No lint command exists.
-- I verified source hashes against the isolated demo copy and checked its example fixtures. My escalated run was interrupted. The parent agent launched the review rerun and I inspected review1api.log, review1web.log and review1build.log. These counts exclude separate emulator runs. Browser and cloud checks were outside this review.
+- `git diff main...ba7fb8d` covered 23 files, +1039 / -92 lines. The validation-feedback branch was clean, the development log was done and the whitespace check passed.
+- I compared 87 tracked files from the API, web app and Firebase configuration with the isolated copy. All hashes matched. Private environment files and credentials were excluded.
+- The parent agent launched the dedicated round 2 rerun. I inspected review2api.log, review2web.log and review2build.log. Node reported 81 passes, Vitest reported 198 passes and each had one skip and zero failures. The production build passed with 68 modules. No lint command exists. Separate emulator, browser and cloud checks are outside these results.
 
 ## Increments
 
@@ -21,20 +21,21 @@ verdict: changes-requested
 | --- | --- | --- | --- |
 | 1 | `64b932d` | 1. Collect validation results | Conforms. Checks complete prices, dates, selection availability and partial updates. |
 | 2 | `093bf0a` | 2. Integrate accessible fields | Conforms. Mounted tests check timing, linked errors, focus and reset. |
-| 3 | `aa20d5f` | 3. Recover from failures | See F1. The existing HTTP contract and relationship refresh are preserved. |
-| 4 | `a9715f6` | 4. Coordinate feedback across routes | Notice ownership, dismissal, interrupted navigation and the nine mounted operation checks match the plan. F1 affects recovery across a claim refresh. |
+| 3 | `aa20d5f` | 3. Recover from failures | Preserves the HTTP contract and refreshes related choices after rejection. Increment 5 addresses F1. |
+| 4 | `a9715f6` | 4. Coordinate feedback across routes | Notice ownership, dismissal, interrupted navigation and the nine mounted operation checks match the plan. |
+| 5 | `609ae1a` | F1 | Both failure paths wait for pending claims and then check cancellation before authorization. |
 
-All four increments fit their budgets. No dependencies, backend changes or undocumented scope changes were introduced.
+All five increments fit their budgets. No dependencies, backend changes or undocumented scope changes were introduced.
 
 ## Findings
 
 | ID | Severity | Location | Finding | Rule | Required change |
 | --- | --- | --- | --- | --- | --- |
-| F1 | major | `web/src/api.js:71,95` | If a dispatched POST loses its response or JSON decoding fails during a same-account claim refresh, both catch paths call blocked() while rolePending is true. This returns forbidden. Even if the administrator claim resolves successfully, useMutation receives a denial and hides the catalog inspection link. Retrying can duplicate a committed creation. | R6, R8, TEST-1 | Preserve cancellation and confirmed privilege loss while resolving pending claims before classifying these failures. Test both rejection paths during a deferred same-account refresh. Verify uncertainty guidance, catalog inspection, draft retention and one POST when admin access remains. |
+| None | | | | | |
 
 ## Previous findings
 
-None. This is the first review.
+F1 (major, R6, R8, TEST-1) is fixed in `609ae1a`. In `web/src/api.js`, failedRequest preserves uncertainty when the same administrator regains access after a rejected fetch or unreadable success response. The two mounted CatalogForms cases verify retained input, inspection guidance and a single POST. Three Api cases verify denial on revocation and cancellation on identity change or abort.
 
 ## Tech debt
 
@@ -43,6 +44,6 @@ None. This is the first review.
 
 ## Decision
 
-Changes requested. Resolve F1 and repeat independent code review before Task Testing.
+Approved. No open findings remain.
 
-Next: task-development
+Next: task-testing

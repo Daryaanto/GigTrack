@@ -1,4 +1,5 @@
 import { firebaseSettings } from './firebase-admin.js'
+import { eventCollation } from './event-order.js'
 
 export function parsePort(value) {
   if (value === undefined) return 3000
@@ -19,5 +20,13 @@ if (port === undefined) {
   } catch {
     console.error('Invalid Firebase configuration')
     process.exitCode = 1
+  }
+  if (!process.exitCode) {
+    try {
+      eventCollation()
+    } catch {
+      console.error('Invalid event ordering configuration')
+      process.exitCode = 1
+    }
   }
 }

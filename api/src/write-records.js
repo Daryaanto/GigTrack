@@ -1,4 +1,5 @@
 import { serverFirestore } from './firebase-admin.js'
+import { eventKeys } from './event-order.js'
 import { project } from './read-records.js'
 import { CatalogError, catalogFields, validateCatalogBody, validWriteId } from './catalog-validation.js'
 
@@ -35,7 +36,7 @@ async function checkDeletion(tx, db, collection, id) {
   }
 }
 
-export async function writeRecord(collection, method, id, body) {
+export async function writeRecord(collection, method, id, body, connect = serverFirestore) {
   if (!Object.hasOwn(catalogFields, collection) || !['POST', 'PATCH', 'DELETE'].includes(method)) {
     throw new Error('Unsupported catalog operation')
   }
@@ -47,7 +48,7 @@ export async function writeRecord(collection, method, id, body) {
     validateCatalogBody(collection, body, { partial: !create })
   }
 
-  const db = serverFirestore()
+  const db = connect()
   const source = db.collection(collection)
   const ref = create ? source.doc() : source.doc(id)
   return db.runTransaction(async tx => {
@@ -67,9 +68,10 @@ export async function writeRecord(collection, method, id, body) {
       validateCatalogBody(collection, record)
     }
 
+    const changes = collection === 'events' ? { ...body, ...eventKeys(ref.id, record) } : body
     await checkParents(tx, db, collection, record)
-    if (create) tx.create(ref, record)
-    else tx.update(ref, body)
+    if (create) tx.create(ref, changes)
+    else tx.update(ref, changes)
     return { id: ref.id, ...record }
   })
 }

@@ -1,5 +1,5 @@
 import { serverFirestore } from './firebase-admin.js'
-import { project } from './read-records.js'
+import { project, referencedRecords } from './read-records.js'
 
 export async function readDashboard(today) {
   const db = serverFirestore()
@@ -16,10 +16,12 @@ export async function readDashboard(today) {
       const concerts = (await tx.get(events.where('type', '==', 'concert').count())).data().count
       const remaining = (await tx.get(upcoming.count())).data().count
       const { docs } = await tx.get(preview)
+      const rows = docs.map(doc => project('events', doc))
+      await referencedRecords(db, 'artists', rows.flatMap(row => row.artistIds), tx)
       return {
         events: total, concerts, festivals: total - concerts,
         upcoming: remaining, past: total - remaining,
-        preview: docs.map(doc => project('events', doc)),
+        preview: rows,
       }
     }, { readOnly: true }),
   ])

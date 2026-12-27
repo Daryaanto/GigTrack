@@ -50,6 +50,17 @@ test('authenticated dashboard aggregates and local-day preview after CRUD', asyn
     assert.deepEqual(counts, { artists: 2, events: 22, tickets: 1, upcoming: 21,
       past: 1, concerts: 21, festivals: 1 })
     assert.deepEqual(preview.map(row => row.id), ids.slice(1).sort().slice(0, 5))
+    // Bypass normal write validation only in the disposable emulator to simulate corrupt data.
+    const artist = db.collection('artists').doc(artists[0])
+    await artist.delete()
+    for (const scenario of ['missing', 'malformed']) {
+      if (scenario === 'malformed') await artist.set({ name: 42 })
+      const failed = await fetch(url, { headers })
+      assert.equal(failed.status, 500, scenario)
+      assert.deepEqual(await failed.json(), { error: 'Read failed' })
+    }
+    await artist.set({ name: 'A' })
+    assert.equal((await fetch(url, { headers })).status, 200)
     await writeRecord('events', 'PATCH', ids[0], { date: '2027-01-02' })
     await writeRecord('events', 'DELETE', ids[2])
   })

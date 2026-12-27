@@ -33,10 +33,10 @@ export function project(collection, snapshot) {
   throw new Error('Invalid document fields')
 }
 
-async function referencedRecords(db, collection, ids) {
+export async function referencedRecords(db, collection, ids, reader = db) {
   const refs = [...new Set(ids)].map(id => db.collection(collection).doc(id))
   if (!refs.length) return []
-  const snapshots = await db.getAll(...refs)
+  const snapshots = await reader.getAll(...refs)
   return snapshots.map(snapshot => project(collection, snapshot))
 }
 

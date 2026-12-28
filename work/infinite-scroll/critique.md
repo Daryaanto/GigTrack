@@ -1,47 +1,52 @@
 ---
 task: infinite-scroll
 artifact: critique
-round: 4
-plan_version: 5
-verdict: approved
+round: 5
+plan_version: 6
+verdict: changes-requested
 ---
 
-# Independent plan critique for Task 12, round 4
+# Independent plan critique for Task 12, round 5
 
-Reviewed the clean infinite-scroll branch at plan v5 commit `1e4231bf11c26f7b48594aabba19b463955c77ea`, confirmed scope v2 at `c37d2b5`, previous critique at `3565bbd`, and implementation evidence through `e6499bb`. This was a source and plan review. I did not run tests, provision ICU, inspect cloud resources or change application code.
+Reviewed plan v6 at `82d4782938d78a7463069ce45825214a5763fcc5` on `infinite-scroll` against confirmed scope v3 at `671e9fc`, Task 11 merge `eb14405`, round 4 at `81237ed` and the earlier code review. This was a source review. No implementation, tests, local provisioning or cloud operations were performed.
+
+## Required changes
+
+| ID | Severity and status | Plan section | Evidence and correction |
+| --- | --- | --- | --- |
+| C6 | Major, open | G2 through G4, TEST-1 | G2 deletes `api/src/event-page.js`. Until G4, `api/test/firestore-indexes.test.js:4` imports the generator, whose line 3 imports `partitionOrder` from that deleted module. The API package runs `node --test`, so module loading would fail in G2 and G3. Move G4 intact ahead of G2, after G1, or otherwise remove those consumers before their dependency. Verify the revised order by checking imports and run the suites at each development increment. |
 
 ## Section 40 assessment
 
-| Check | Result | Evidence and limits |
+| Check | Result | Evidence |
 | --- | --- | --- |
-| Firestore pagination | Pass | In read-records.js, Artists and Tickets use document ID order, a value cursor and a query limit. In event-page.js each active type query takes at most limit + 1 before merging. At size 20 the primary caps are 21 and 42 respectively. Only visible rows need relationship checks. |
-| Task 11 semantics | Pass | All 632 priority and direction combinations retain ISO dates, concert before festival in ascending order, English case-insensitive and accent-sensitive name and venue keys, and ascending UTF-16 ID ties. The approved Chromium 140 reference, pinned ICU 74.2 profile and 1,024-byte per-key bound apply. Incompatible existing values block rollout. |
-| Global order | Pass | An omitted candidate already has at least limit + 1 predecessors in its partition. The merge compares type at its original priority. For a different type, the later partition includes equal prefixes and the earlier one excludes them. The anchor partition resumes strictly after both ID parts. This guarantees traversal for stable data. Concurrent edits can move rows across pages. |
-| Free-plan index fit | Pass for design | The generator produces 1 + 6 + 24 + 48 partition indexes and one preview index, plus five single-field exemptions. Against the scoped 200-composite cap this leaves room for 120 unrelated definitions. G must verify the union, overrides, storage and build states on the intended database. Actual fit is unknown. |
-| Dashboard accuracy | Pass | Aggregates cover the collection independently of loaded pages. Event totals, concert and upcoming counts, date/ID preview and its artist checks share a read-only transaction. Derived counts use that snapshot. Artist and ticket totals are independent. The browser supplies the local day and invalidates on mutations and session changes. |
-| Complete selectors | Pass | CatalogFormView.vue uses useRead for the full artist or event choices and separately loads the edited record. Retaining those reads preserves search and selected parents beyond page one. Their cost grows with the parent collection. |
-| API consumers | Pass | Bare authenticated GETs retain arrays, detail and CRUD projections exclude derived fields, and page=1 selects the envelope. H preserves the contracts consumed by the current UI. I removes the special 503 handling, array retries and local sorting while retaining manual retry and Load More. |
-| Cost restrictions | Pass for design | G requires separate authorization for inspection, index changes and document writes. Budget for repeated partition candidates, distinct related records, aggregate scans, full selector reads and repeated migration scans. Apply writes only pending documents. Stop on quota conflicts and leave billing and rules unchanged. |
+| Firestore pagination | Pass | The retained branch in `read-records.js` orders by document ID and limits the query before fetching. At default size it reads up to 21 primary documents. Only visible tickets trigger related event and artist lookups. |
+| Task 11 sorting | Pass | G1 restores the complete array and unchanged `eventSort.js` comparator. One to four unique criteria retain priority and independent directions, ISO dates, concert before festival ascending, English case-insensitive accent-sensitive name and venue comparisons, ascending raw ID ties and earliest-date default. Pinia resets on account changes. |
+| Global order | Pass | A unique document ID and exclusive value cursor on the last visible row preserve the lookahead for the next page, even if the anchor disappears. Static data traverses without gaps. Concurrent edits do not provide snapshot semantics. Events sort locally in full. |
+| Index fit | Pass | Document ID order needs no new custom indexes. G4 removes the Task 12 index definitions and overrides and restores the baseline Firebase configuration. No cloud inventory or deployment is needed. |
+| Dashboard | Pass | The baseline component has independent full reads and retries. The unchanged summary counts all events by type and date, includes today locally and takes five by date then ID. Counts are independent of loaded pages and collection reads can finish at different times. |
+| Selectors | Pass | `CatalogFormView.vue` uses `useRead` for full parent options and separate edited records. G1 keeps the array loader and tests selections beyond page one. |
+| API compatibility | Pass | G1 precedes removal of the temporary Dashboard and Events page contracts. Bare GETs, details, writes and both retained page envelopes remain compatible. G2 rejects Events pagination after authentication. Retain the trailing slash in the existing v1 collection binding. |
+| Cost | Pass | No migration, cloud seed, billing or rules change. Related reads add cost beyond the primary page limit. Dashboard, Events and selectors intentionally retain collection-sized reads. |
 
 ## Checklist
 
 | Check | Result | Notes |
 | --- | --- | --- |
-| Scope R1–R13 | Pass | The existing bounded paths cover R1–R7. G and the verification matrix cover R8–R9 and R12. H–J cover R10–R11 and R13, including mandatory keys on merged PATCH, POST and both seed paths. |
-| Increment safety and size | Pass | G is operational. I estimate H at 25–70 changed production lines in 3–7 files, I at 100–180 in 7 files including watcher simplification, and J at 80–150 in 3 files counting docs. Each is independently checkable and adds no dependency. |
-| Testing and standards | Pass | API-1 and SEC-1 retain authentication before validation, bounded cursor decoding and safe failures. DATA-1 retains transaction and reference checks. JS-1 keeps existing modules. TEST-1 separates deterministic tests, emulator traversal, Chromium and cloud evidence. GIT-1 retains student commits and independent review. |
-| Architecture and complexity | Pass | One server ordering path and one Dashboard path reuse the current readers. The guarded migration CLI remains an administrative tool. No permanent mode, extra cache or replacement failure switch is proposed. |
-| Concision and snippets | Pass | 140 lines. The commands match the current migration actions and confirmation arguments. Verify the effective Firebase environment against the authorized project before opening storage, including read-only runs. |
-| Temporary paths and risks | Pass | G requires a fresh process loading durable matching libraries, verified coverage, ready indexes and signed-in cloud queries before H. J documents future provisioning, profile upgrades and rollback. Linux still needs target-image verification. |
+| Requirements | Partial | G1 and G2 cover R1-R7, G3-G6 cover R8. C6 prevents the promised R9 checks between increments. |
+| Increment safety | Fail | C6 breaks intermediate API tests. G4 can move as an independent unit. |
+| Budget | Conditional | From the baseline diff and retained logic I estimate G1 at 160-240 changed production lines in six files, G2 at 190-250 in five, G3 at 204 in six and G4 at 133 in three. G6 covers documentation. G5 reverses +2/-503 across two package files including generated lockfile churn. A separate student exception remains pending before G5. No new dependency. |
+| Tests and commands | Pass for coverage | The named suites, emulator scripts and browser scenarios cover errors, roles, stale reads, navigation, CRUD, retry and restored consumers. Record separate results under TEST-1. No lint script exists. |
+| Standards and architecture | Pass for design | API-1 and SEC-1 preserve authentication first, bounded decoding and safe errors. DATA-1 retains both relationship levels and transactional writes. JS-1 keeps existing modules. GIT-1 preserves history and student control. |
+| Concision, complexity and snippets | Pass | 61 lines, no implementation dump. The query description matches the retained branch. Existing readers and the comparator suffice. No new layer or permanent fallback. |
+| Risks and placeholders | Pass | G3 removes the ordering mode, G5 requires ownership checks before local cleanup and G6 separates historical evidence from active guidance. The dependency exception is a gate, with no waiver inferred. |
 
-## Findings and resolutions
+## Prior findings and suggestion
 
-No blocking plan findings or waivers. No required plan changes.
-
-- C1–C5 remain resolved for planning. The pinned Chromium reference, shared event snapshot, guarded writer transition, generated index accounting and layered tests remain covered. G replaces the earlier permanent mode design with a one-time handoff.
-- F1 and F2 were major code findings in `871324d`. The source at `ea9ec82` checks distinct preview artists in the transaction. The test at `de5009c` traverses four mixed criteria using explicit Chromium expectations and reversed ID groups. The development log reports emulator passes. Both findings still require independent code re-review after development.
-- Minor implementation reminder for I. Move the import in `api/integration/pagination.js:9` together with the one in `web/test/EventSort.test.js` when extracting sortEvents to test code. Keep browser-derived expectations for divergent Unicode cases. This is covered by the planned test migration.
+- Round 4 had no open plan changes. C1-C5 concerned the superseded design. The cloud gate, native profile, shared aggregate transaction and server ordering checks no longer apply under scope v3.
+- Earlier major F1 and F2 addressed preview references and persisted mixed-order traversal. The previous fixes at `ea9ec82` and `de5009c` concerned paths scheduled for deletion. Independent code review must verify full-read relationship failures and Task 11 local sorting on the revised implementation.
+- Minor suggestion for G6. Include `docs/TECH_DEBT.md` in the audit. Its open `TD-advanced-sorting-1` still assigns Events cursors and indexes to Task 12. Record the superseding scope while preserving the original historical notes.
 
 ## Decision
 
-Approved for task-development starting with G. Approval grants no cloud access or migration authority. Keep all current safeguards and stop before H unless the authorized target, index readiness, zero pending and invalid events, and successful cloud queries are recorded. Repeat independent code review and Task Testing before GitOps.
+Changes requested. C6 remains open. Stop for student direction under the post-round-three rule before another planning round. G5 needs its own budget decision. No approval or waiver has been assumed.

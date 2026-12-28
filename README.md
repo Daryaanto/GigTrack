@@ -81,7 +81,15 @@ While signed in, select **Artists**, **Events** or **Tickets**. A fresh emulator
 
 Send exactly one `Authorization: Bearer <Firebase ID token>` header on all six reads and on `GET /api/auth/admin`. Missing or invalid credentials return 401 (`Unauthorized`) with a Bearer challenge. Verification service failures return 503 (`Authentication unavailable`). Both signed-in roles see the same catalog, including seeded records.
 
-Append `/:id` to either path for details, encoding the document ID once as a URL segment. All scalar fields except price are strings. Successful GETs return HTTP 200 with a JSON array (possibly `[]`) or one object for details. The API takes `id` from the document path.
+Append `/:id` to a collection path for details, encoding the document ID once as a URL segment. All scalar fields except price are strings. A bare collection GET returns a JSON array (possibly `[]`). A detail GET returns one object. Both return HTTP 200 on success. The API takes `id` from the document path.
+
+### Browsing Artists and Tickets
+
+Artists and Tickets load 20 records at a time in ascending document ID order. Scroll near the bottom or activate **Load More** with the keyboard. If a later request fails, the current rows stay visible. Choose **Retry loading more** to retry the same page. Leaving and reopening a list starts a fresh traversal.
+
+Use `GET /api/artists?page=1&limit=20` or `GET /api/tickets?page=1&limit=20` with the same authorization header. The response contains `items` and `pagination`. While `pagination.hasMore` is true, append `&cursor=` and the URL-encoded `pagination.nextCursor` to the original request. Keep `page=1` on every request. The cursor identifies the last displayed document in that collection. The final page has `hasMore: false` and `nextCursor: null`.
+
+The optional integer `limit` defaults to 20 and accepts 1 through 100. Invalid, repeated or unsupported parameters and cursors from another collection return HTTP 400. Events and detail routes do not accept pagination. Events loads the complete list so changing sort criteria reorders every event locally. Dashboard and relationship selectors also use complete lists independently of how far you scrolled.
 
 Read errors have a single JSON field, for example `{"error":"Invalid ID"}` (400). A missing requested record returns 404 (`Record not found`). Invalid data, broken references, configuration or storage failures and the 10-second deadline return 500 (`Read failed`). Health remains available.
 

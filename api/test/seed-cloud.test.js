@@ -47,23 +47,6 @@ function fixture() {
   return state
 }
 
-test('keyed cloud seed doubles retain create-only behavior and reject stale keys or extra fields',
-  { skip: !process.env.EVENT_ORDER_ICU_LIBRARY }, async () => {
-    const f = fixture()
-    const settings = { ...env, EVENT_ORDER_MODE: 'ready',
-      EVENT_ORDER_ICU_LIBRARY: process.env.EVENT_ORDER_ICU_LIBRARY }
-    assert.equal((await f.run(write, settings)).status, 'success')
-    const data = f.docs.get([...f.docs.keys()].find(path => path.startsWith('events/')))
-    assert.equal(data.orderVersion, 1)
-    assert.equal((await f.run(write, settings)).confirmedWrites, 0)
-    data.extra = true
-    assert.equal((await f.run(write, settings)).conflicts, 1)
-    delete data.extra
-    delete data.orderName
-    assert.equal((await f.run(write, settings)).conflicts, 1)
-    assert.equal(f.batches.length, 3)
-  })
-
 test('T5 reject unsafe configuration, missing or ambiguous confirmation and invalid options', async () => {
   const f = fixture()
   const cases = [

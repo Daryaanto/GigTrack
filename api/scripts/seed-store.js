@@ -1,5 +1,4 @@
 import { isDeepStrictEqual } from 'node:util'
-import { eventKeys } from '../src/event-order.js'
 import { openFirestore, requireEmulator } from '../src/firestore.js'
 import { validateData } from './seed-data.js'
 
@@ -31,7 +30,6 @@ async function preflight(db, rows, progress, operation) {
       const snapshots = await operation('read', () => db.getAll(...refs))
       const byPath = new Map(snapshots.map(snapshot => [snapshot.ref.path, snapshot]))
       for (const [index, { id, ...data }] of group.entries()) {
-        if (name === 'events') Object.assign(data, eventKeys(id, data))
         const ref = refs[index]
         const snapshot = byPath.get(ref.path)
         if (!snapshot) throw new Error('Incomplete seed read')

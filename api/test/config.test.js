@@ -15,15 +15,6 @@ const emulator = {
 
 const configUrl = new URL('../src/config.js', import.meta.url).href
 
-test('keyed event ordering fails closed before listening without its pinned profile', () => {
-  for (const mode of ['key-writing', 'ready', 'unknown']) {
-    const result = runNode(['--input-type=module', '--eval', `import '${configUrl}'`], {
-      env: { EVENT_ORDER_MODE: mode, EVENT_ORDER_ICU_LIBRARY: 'private-sentinel' }, status: 1
-    })
-    assert.equal(result.stderr, 'Invalid event ordering configuration\n')
-  }
-})
-
 function createFixture(t, contents) {
   const cwd = mkdtempSync(join(tmpdir(), 'gigtrack-config-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))

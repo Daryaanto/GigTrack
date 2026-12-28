@@ -117,24 +117,6 @@ function fakeStore(hooks = {}) {
 // node:test isolates this file in its own process. Only fake openers are used below.
 Object.assign(process.env, target)
 
-test('keyed local seed reruns recognize identical metadata and reject stale values',
-  { skip: !process.env.EVENT_ORDER_ICU_LIBRARY }, async t => {
-    const original = process.env
-    t.after(() => { process.env = original })
-    process.env = { ...original, EVENT_ORDER_MODE: 'key-writing' }
-    const rows = generateData(small)
-    const store = fakeStore()
-    await runSeed(small, rows, newProgress(), store)
-    const event = store.docs.get('events/' + rows.events[0].id)
-    assert.ok(Buffer.isBuffer(event.orderVenue))
-    store.commits.length = 0
-    const progress = newProgress()
-    await runSeed(small, rows, progress, store)
-    assert.equal(progress.confirmedWrites, 0)
-    event.orderVersion = 0
-    await assert.rejects(runSeed(small, rows, newProgress(), store), /Seed conflict/)
-  })
-
 test('T6 chunk boundaries never overlap or emit empty batches', async () => {
   for (const size of [0, 1, 499, 500, 501, 1000, 1001]) {
     const options = { ...small, artists: size, events: 0, tickets: 0 }

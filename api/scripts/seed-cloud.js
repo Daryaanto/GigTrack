@@ -1,7 +1,6 @@
 
 import { pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
-import { eventKeys } from '../src/event-order.js'
 import { generateData, parseOptions, validateData } from './seed-data.js'
 import {
   firebaseSettings,
@@ -69,7 +68,6 @@ async function main(args, env, summary, open, log) {
 
       for (const [index, row] of group.entries()) {
         const { id, ...data } = row
-        if (name === 'events') Object.assign(data, eventKeys(id, data, env))
         const ref = refs[index]
         const snapshot = byPath.get(ref.path)
 

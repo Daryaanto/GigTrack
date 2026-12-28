@@ -89,7 +89,7 @@ Artists and Tickets load 20 records at a time in ascending document ID order. Sc
 
 Use `GET /api/artists?page=1&limit=20` or `GET /api/tickets?page=1&limit=20` with the same authorization header. The response contains `items` and `pagination`. While `pagination.hasMore` is true, append `&cursor=` and the URL-encoded `pagination.nextCursor` to the original request. Keep `page=1` on every request. The cursor identifies the last displayed document in that collection. The final page has `hasMore: false` and `nextCursor: null`.
 
-The optional integer `limit` defaults to 20 and accepts 1 through 100. Invalid, repeated or unsupported parameters and cursors from another collection return HTTP 400. Events and detail routes do not accept pagination. Events loads the complete list so changing sort criteria reorders every event locally. Dashboard and relationship selectors also use complete lists independently of how far you scrolled.
+The optional integer `limit` defaults to 20 and accepts 1 through 100. Invalid, repeated or unsupported parameters and cursors from another collection return HTTP 400. Events and detail routes do not accept pagination. The Events view loads the complete list so changing sort criteria reorders every event locally. Dashboard and relationship selectors also use complete lists independently of how far you scrolled.
 
 Read errors have a single JSON field, for example `{"error":"Invalid ID"}` (400). A missing requested record returns 404 (`Record not found`). Invalid data, broken references, configuration or storage failures and the 10-second deadline return 500 (`Read failed`). Health remains available.
 
@@ -213,7 +213,9 @@ Stop manual services first. Use a disposable checkout with both packages install
 - `auth` checks token verification, spoofed roles, grants, revocation and token renewal.
 - `firestore-rules` checks 40 denials across anonymous, simulated signed-in, real regular and real admin clients at two path depths. The Admin smoke check reads a missing document independently of client rules.
 
-Use the [complete test commands](work/done/validation-feedback/pr.md#how-to-test) to include `write-records` (transactions and five races), `write-api` (HTTP permissions and persistence) and the separate offline T12 check. Cloud seed tests use doubles only. See the [validation feedback test report](work/done/validation-feedback/test-report.md) for counts, browser checks and limitations.
+- `pagination` traverses Artists and Tickets in document ID order and verifies that deleting the last record of a page does not break continuation.
+
+Use the [complete test commands](work/done/infinite-scroll/pr.md#how-to-test) for the emulator suites, including transaction races, HTTP permissions, pagination and the separate offline seed check. Cloud seed tests use doubles only. See the [Task 12 test report](work/done/infinite-scroll/test-report.md) for browser checks and installation notes.
 
 ## Cloud configuration
 

@@ -4,7 +4,7 @@ artifact: pr
 branch: infinite-scroll
 base: main
 updated_commit: none
-pr: not created
+pr: https://github.com/Daryaanto/GigTrack/pull/16
 ---
 
 # Add infinite scroll and Firestore cursor pagination for Artists and Tickets

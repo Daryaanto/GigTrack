@@ -2,6 +2,8 @@
 
 ## Open
 
+- `TD-infinite-scroll-2` — Artist and Ticket lists keep loaded rows in memory. Ticket pages can also read related events and artists. Dashboard and relationship selectors still read complete collections. Measure these costs as the catalog grows. See the [pagination limits](../work/done/infinite-scroll/tech-debt.md#operational-limits).
+
 - `TD-advanced-sorting-1` — Events sorting requires the complete collection. Browser memory, transfer and sorting costs grow with the number of events. If these costs become significant, evaluate alternatives against the existing multi-criteria order, text collation and ascending ID tie-breaker. See the [sorting notes](../work/done/advanced-sorting/tech-debt.md).
 
 - Dashboard scaling consideration — Complete collection reads repeat some relationship lookups. Reassess aggregation and server-side ordering if the catalog grows enough to require pagination. See the [task notes](../work/done/dashboard-event-sorting/tech-debt.md).
@@ -11,6 +13,8 @@
 - TODO(TD-api-validation-crud-1) — Cloud configuration in `api/src/firebase-admin.js` rejects inherited `FIREBASE_EMULATORS_PATH` even though it only specifies an installation path. Clear it in the launching shell with `Remove-Item Env:FIREBASE_EMULATORS_PATH -ErrorAction SilentlyContinue`. Resolve separately with tests accepting the path and continuing to reject actual emulator redirects.
 
 ## Resolved
+
+- `TD-infinite-scroll-1` — [PR #16](https://github.com/Daryaanto/GigTrack/pull/16) removed the temporary Events readiness check. The Events view sorts the complete authenticated list locally.
 
 - `TD-authentication-2` — [PR #12](https://github.com/Daryaanto/GigTrack/pull/12) restricts catalog controls and form routes to verified administrators. [T2–T4, T6 and T7](../work/done/frontend-crud/test-report.md#automated-tests) cover role refresh, account changes, access denial and obsolete requests.
 

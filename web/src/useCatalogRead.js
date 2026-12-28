@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef, watch, watchPostEffect } from 'vue'
+import { ref, shallowRef, watch, watchPostEffect } from 'vue'
 import { useAuthStore } from './stores/auth.js'
 import { useCatalogStore } from './stores/catalog.js'
 
@@ -8,71 +8,56 @@ export function useCatalogRead(props) {
   const state = shallowRef({ kind: 'loading' })
   const sentinel = ref(null)
   const retry = ref(0)
-  const sort = computed(() => props.resource === 'events' && props.id === undefined
-    ? catalog.eventSort.map(({ field, direction }) => field + ':' + direction).join(',')
-    : '')
   let next
 
   watch([() => props.resource, () => props.id, () => auth.generation, () => catalog.revision, retry],
     ([resource, id, generation, revision], _, cleanup) => {
-      let controller
-      let legacy = false
-      let stopSort
+      const controller = new AbortController()
+      const { signal } = controller
+      const paged = id === undefined && (resource === 'artists' || resource === 'tickets')
       cleanup(() => {
-        stopSort?.()
-        controller?.abort()
+        controller.abort()
         next = undefined
       })
 
-      function restart() {
-        if (legacy) return
-        controller?.abort()
-        controller = new AbortController()
-        const { signal } = controller
-        const order = sort.value
-        const ids = new Set()
-        const cursors = new Set()
-        const stale = () => signal.aborted || generation !== auth.generation ||
-          revision !== catalog.revision || resource !== props.resource || id !== props.id ||
-          order !== sort.value
-        state.value = { kind: 'loading', sorting: state.value.kind === 'list' || state.value.sorting }
-        if (id === undefined) document.scrollingElement?.scrollTo?.(0, 0)
+      const ids = new Set()
+      const cursors = new Set()
+      const stale = () => signal.aborted || generation !== auth.generation ||
+        revision !== catalog.revision || resource !== props.resource || id !== props.id
+      state.value = { kind: 'loading' }
+      if (id === undefined) document.scrollingElement?.scrollTo?.(0, 0)
 
-        async function request(cursor) {
-          const previous = state.value
-          if (stale() || previous.loadingMore) return
-          if (cursor) state.value = { ...previous, loadingMore: true, failed: false }
-          const call = id === undefined ? catalog.loadPage(resource, order, cursor, signal)
-            : catalog.load(resource, id, signal)
-          const result = await call.catch(() => ({ kind: 'error' }))
-          if (stale()) return
-          if (result.kind === 'detail' || result.kind === 'missing' || result.kind === 'session') {
-            state.value = result
-            return
-          }
-          if (result.kind !== 'list' || cursors.has(result.nextCursor)) {
-            state.value = cursor ? { ...previous, failed: true } : { kind: 'error' }
-            return
-          }
-          legacy = result.legacy === true
-          const rows = cursor ? previous.rows.slice() : []
-          for (const row of result.rows) {
-            if (ids.has(row.id)) continue
-            ids.add(row.id)
-            rows.push(row)
-          }
-          if (result.nextCursor) cursors.add(result.nextCursor)
-          state.value = { kind: 'list', rows, legacy, nextCursor: result.nextCursor,
-            manual: Boolean(cursor && rows.length === previous.rows.length) }
+      async function request(cursor) {
+        const previous = state.value
+        if (stale() || previous.loadingMore) return
+        if (cursor) state.value = { ...previous, loadingMore: true, failed: false }
+        const call = paged ? catalog.loadPage(resource, cursor, signal)
+          : catalog.load(resource, id, signal)
+        const result = await call.catch(() => ({ kind: 'error' }))
+        if (stale() || result.kind === 'cancelled') return
+        if (!paged || result.kind === 'missing' || result.kind === 'session') {
+          state.value = result.kind === 'forbidden' ? { kind: 'error' } : result
+          return
         }
-
-        next = () => {
-          if (state.value.nextCursor) void request(state.value.nextCursor)
+        if (result.kind !== 'list' || cursors.has(result.nextCursor)) {
+          state.value = cursor ? { ...previous, failed: true } : { kind: 'error' }
+          return
         }
-        void request()
+        const rows = cursor ? previous.rows.slice() : []
+        for (const row of result.rows) {
+          if (ids.has(row.id)) continue
+          ids.add(row.id)
+          rows.push(row)
+        }
+        if (result.nextCursor) cursors.add(result.nextCursor)
+        state.value = { kind: 'list', rows, nextCursor: result.nextCursor,
+          manual: Boolean(cursor && rows.length === previous.rows.length) }
       }
 
-      stopSort = watch(sort, restart, { immediate: true })
+      next = () => {
+        if (state.value.nextCursor) void request(state.value.nextCursor)
+      }
+      void request()
     }, { immediate: true })
 
   watchPostEffect(cleanup => {

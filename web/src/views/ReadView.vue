@@ -22,7 +22,7 @@ const catalog = useCatalogStore()
 const listRows = computed(() => {
   if (state.value.kind !== 'list') return []
   const rows = state.value.rows
-  return state.value.legacy ? sortEvents(rows, catalog.eventSort) : rows
+  return props.resource === 'events' ? sortEvents(rows, catalog.eventSort) : rows
 })
 const route = useRoute()
 const notice = ref()
@@ -92,7 +92,7 @@ async function remove(id) {
     <DeleteRecord v-else-if="canManage && !confirmed && state.kind === 'detail' && (deletingHere || !busy)"
       :key="route.fullPath" :resource="resource" :record="record" :pending="deletingHere" :error="error"
       :uncertain="uncertain" @confirm="remove" @clear="clearError" />
-    <EventSortControls v-if="resource === 'events' && id === undefined && (state.kind === 'list' || state.sorting)" />
+    <EventSortControls v-if="resource === 'events' && id === undefined && state.kind === 'list'" />
     <p v-if="state.kind === 'loading'" role="status">Loading…</p>
     <template v-else-if="state.kind === 'missing'">
       <p role="status">Record not found.</p>
@@ -112,7 +112,7 @@ async function remove(id) {
           </RouterLink>
         </li>
       </ul>
-      <div v-if="state.rows.length && !state.legacy" class="pagination">
+      <div v-if="state.rows.length && resource !== 'events'" class="pagination">
         <p role="status">
           {{ state.rows.length }} {{ state.rows.length === 1 ? resource.slice(0, -1) : resource }} loaded.
           <span v-if="state.loadingMore">Loading more…</span>

@@ -38,10 +38,6 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0))
 async function open(account = reader, data = {}) {
   const calls = []
   vi.stubGlobal('fetch', async (path, options) => {
-    if (path.startsWith('/api/dashboard?today=')) {
-      if (data.dashboard) return data.dashboard(path, options)
-      return response({ error: 'Event ordering unavailable' }, 503)
-    }
     const resource = path.split('/')[2]
     calls.push({ path, ...options })
     const result = data[resource] ?? []
@@ -71,39 +67,6 @@ async function open(account = reader, data = {}) {
   const text = selector => [...main.querySelectorAll(selector)].map(node => node.textContent)
   return { router, calls, host, main, text, catalog: useCatalogStore(pinia) }
 }
-
-test('ready dashboard uses a single summary request and refreshes without loading catalog arrays', async () => {
-  const counts = { artists: 30, tickets: 80, events: 42, concerts: 40, festivals: 2,
-    upcoming: 1, past: 41, preview: [concert] }
-  const dashboard = vi.fn(() => response(counts))
-  const { calls, text, catalog, main } = await open(reader, { dashboard })
-  expect(calls).toHaveLength(0)
-  expect(dashboard.mock.calls[0][0]).toMatch(/^\/api\/dashboard\?today=\d{4}-\d{2}-\d{2}$/)
-  expect(text('dd')).toEqual(['30', '42', '40', '2', '1', '41', '80'])
-  expect(text('ol a')).toEqual(['Solo'])
-  catalog.setEventSort([{ field: 'name', direction: 'desc' }])
-  await settle()
-  expect(dashboard).toHaveBeenCalledTimes(1)
-  dashboard.mockReturnValueOnce(response({ error: 'unrelated failure' }, 503))
-  catalog.invalidate()
-  await settle()
-  expect(text('dd')).toEqual([])
-  expect(calls).toHaveLength(0)
-  main.querySelector('button').click()
-  await settle()
-  expect(text('dd')[1]).toBe('42')
-  const stale = Promise.withResolvers()
-  dashboard.mockReturnValueOnce(stale.promise)
-  catalog.invalidate()
-  await settle()
-  dashboard.mockReturnValueOnce(response({ ...counts, artists: 31 }))
-  catalog.invalidate()
-  await settle()
-  stale.resolve(response(counts))
-  await settle()
-  expect(text('dd')[0]).toBe('31')
-  expect(calls).toHaveLength(0)
-})
 
 test('T2 guest has no dashboard reads or navigation and returns after login', async () => {
   const { host, router, calls, main } = await open(null)

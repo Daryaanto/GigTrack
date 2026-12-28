@@ -67,14 +67,10 @@ export const useCatalogStore = defineStore('catalog', () => {
     return { kind: 'list', rows: data }
   }
 
-  async function loadPage(resource, sort, cursor, signal) {
+  async function loadPage(resource, cursor, signal) {
     const version = revision.value
-    const result = await catalogPage(auth, resource, sort, cursor, signal)
+    const result = await catalogPage(auth, resource, cursor, signal)
     if (signal.aborted || version !== revision.value) return { kind: 'cancelled' }
-    if (result.kind === 'legacy' && !cursor) {
-      const legacy = await load(resource, undefined, signal)
-      return { ...legacy, legacy: true }
-    }
     if (result.kind !== 'success') return result
     const { items, pagination } = result.data ?? {}
     if (!Array.isArray(items) || items.length > 20 || !items.every(row => validRecord(resource, row)) ||

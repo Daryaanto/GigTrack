@@ -1,13 +1,17 @@
 ---
 task: infinite-scroll
 artifact: plan
-version: 6
+version: 7
 scope_version: 3
-answers_critique_round: 4
+answers_critique_round: 5
 status: ready-for-critique
 ---
 
 # Task 12 - Artists and Tickets pagination
+
+## Changes since version 6
+
+Round 5 critique at 0353bd2 raised C6. The student approved G1, G4, G2, G3, G5, G6 in that order. G4 removes the generator and its test while partitionOrder is still available. G2 can then remove event-page.js without breaking module loading. Run the API suite at both boundaries. The student separately approved the G5 reversal below. Scope v3 remains unchanged.
 
 ## Changes since version 5
 
@@ -29,6 +33,10 @@ Confirmed scope v3 at 671e9fc replaces the earlier Events pagination and cloud s
 - In web/src/views/ReadView.vue restore computed sortEvents(rows, catalog.eventSort) for Events only. Keep Task 11 sort controls and reset behavior. Sorting must not refetch. Both old and revised servers accept the restored bare reads.
 - Restore web/test/DashboardView.test.js baseline coverage. Adapt web/test/{ReadView,ReadIntegration,CatalogForms}.test.js selectively. Assert full Events requests, local sorting without another fetch, independent Dashboard retry and complete form options. Exercise both paginated routes including first/next failures, repeated triggers, cursor exhaustion, stale route/session responses and mutation reloads. Preserve existing EventSort and relationship coverage.
 
+### G4. Restore Firebase files (R8, about 133 production lines, three files)
+
+- Restore firebase.json to eb14405, remove firestore.indexes.json, api/scripts/generate-firestore-indexes.js and api/test/firestore-indexes.test.js. Check that the emulator still uses the original rules and ports. No Firebase deployment.
+
 ### G2. Narrow API reads (R1-R7, about 240 production lines, five files)
 
 - In api/src/read-router.js remove the Dashboard route, readiness checks and unused imports. Retain authenticated bounded reads and safe responses. In api/src/pagination.js allow only Artists and Tickets pages, page=1, unique known parameters and integer limits 1-100 (default 20). Keep the existing v1 collection binding and length-prefixed base64url ID encoding. Remove event criteria and binary sort fields. Reject malformed, oversized, noncanonical, trailing or cross-resource tokens and detail pagination. Keep shared record-values.js validators to avoid a circular import.
@@ -40,18 +48,14 @@ Confirmed scope v3 at 671e9fc replaces the earlier Events pagination and cloud s
 - Restore api/src/{config,write-records}.js and api/scripts/{seed-cloud,seed-store}.js to eb14405. Remove api/src/event-order.js and api/scripts/migrate-event-order.js only after checking imports. No new administrative script. Preserve transactions, conflict checks, validated fields and seed safeguards.
 - Restore api/test/{config,seed,seed-cloud}.test.js baseline cases. Delete api/test/{event-order,migrate-event-order}.test.js and api/test/fixtures/event-collation.json. Run tests without a native library or special ordering environment. Verify create and merged update payloads, deterministic seeds and relationship integrity.
 
-### G4. Restore Firebase files (R8, about 133 production lines, three files)
-
-- Restore firebase.json to eb14405, remove firestore.indexes.json, api/scripts/generate-firestore-indexes.js and api/test/firestore-indexes.test.js. Check that the emulator still uses the original rules and ports. No Firebase deployment.
-
 ### G5. Dependency-only cleanup (R8, two package files)
 
-- Restore api/package.json and api/package-lock.json exactly to eb14405 after confirming the diff contains only Koffi 3.5.1 and its optional binaries. The inverse diff is +2/-503 including generated lockfile churn. This is indivisible for a valid clean install. Obtain a separate budget exception for this reversal before G5. The earlier addition exception does not transfer. No unrelated upgrades or application changes. Run npm --prefix api ci, check the installed tree and rerun all suites.
+- Restore api/package.json and api/package-lock.json exactly to eb14405 after confirming the diff contains only Koffi 3.5.1 and its optional binaries. The inverse diff is +2/-503 including generated lockfile churn. This is indivisible for a valid clean install. The approved G5 exception covers only this +2/-503 reversal in the two package files in a dedicated commit. All other increments retain the normal budget. No unrelated upgrades or application changes. Run npm --prefix api ci, check the installed tree and rerun all suites.
 - Separately inspect the Task 12 user environment entry and installation under LocalAppData/GigTrack/icu/74.2. Remove only the confirmed Task 12 setting and files created during provisioning after verifying ownership, path and unchanged contents. Preserve other installations and settings. Do not delete shared temporary toolchains. Test in fresh processes.
 
 ### G6. Documentation and evidence (R8-R9)
 
-- Audit README.md, docs/ARCHITECTURE.md and api/.env.example. Change only affected instructions if needed. Record the two page endpoints and whole-list tradeoffs. Replace stale operational guidance in work/infinite-scroll/tech-debt.md and mark old work in dev-log.md superseded while preserving accurate historical evidence. Record actual commit IDs, budgets and checks separately. Keep prior review decisions until replaced by the independent reviewers.
+- Audit README.md, docs/ARCHITECTURE.md and api/.env.example. Change only affected instructions if needed. Update TD-advanced-sorting-1 in docs/TECH_DEBT.md to retain the whole-collection limitation and remove the superseded Task 12 assignment. Preserve archived Task 11 notes. Record the two page endpoints and whole-list tradeoffs. Replace stale operational guidance in work/infinite-scroll/tech-debt.md and mark old work in dev-log.md superseded while preserving accurate historical evidence. Record actual commit IDs, budgets and checks separately. Keep prior review decisions until replaced by the independent reviewers.
 
 ## Verification and handoff
 

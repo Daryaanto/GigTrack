@@ -1,5 +1,4 @@
 import { FieldPath } from 'firebase-admin/firestore'
-import { eventAnchor, eventPage } from './event-page.js'
 import { isCalendarDate, isValidId } from './record-values.js'
 import { pageResponse } from './pagination.js'
 export { isCalendarDate, isValidId } from './record-values.js'
@@ -33,23 +32,21 @@ export function project(collection, snapshot) {
   throw new Error('Invalid document fields')
 }
 
-export async function referencedRecords(db, collection, ids, reader = db) {
+async function referencedRecords(db, collection, ids) {
   const refs = [...new Set(ids)].map(id => db.collection(collection).doc(id))
   if (!refs.length) return []
-  const snapshots = await reader.getAll(...refs)
+  const snapshots = await db.getAll(...refs)
   return snapshots.map(snapshot => project(collection, snapshot))
 }
 
 export async function readRecords(collection, id, page, { db } = getConnection()) {
-  if (page && id !== undefined) {
+  if (page && (id !== undefined || !['artists', 'tickets'].includes(collection))) {
     throw new Error('Unsupported page request')
   }
   const source = db.collection(collection)
   const detail = id !== undefined
   let docs
-  if (page && collection === 'events') {
-    docs = await eventPage(source, page)
-  } else if (page) {
+  if (page) {
     let query = source.orderBy(FieldPath.documentId())
     if (page.anchor) query = query.startAfter(page.anchor.id)
     docs = (await query.limit(page.limit + 1).get()).docs
@@ -66,9 +63,6 @@ export async function readRecords(collection, id, page, { db } = getConnection()
       : rows
     await referencedRecords(db, 'artists', events.flatMap(event => event.artistIds))
   }
-  if (page) {
-    const anchor = collection === 'events' && visible.length ? eventAnchor(visible.at(-1)) : undefined
-    return pageResponse(page, rows, docs.length > page.limit, anchor)
-  }
+  if (page) return pageResponse(page, rows, docs.length > page.limit)
   return detail ? rows[0] : rows
 }

@@ -1,49 +1,54 @@
 ---
 task: infinite-scroll
 artifact: review
-round: 1
-plan_version: 4
-reviewed_commit: 9e722b0
-verdict: changes-requested
+round: 2
+plan_version: 7
+reviewed_commit: a03538a
+verdict: approved
 ---
 
-# Code review for infinite-scroll, round 1
+# Code review for infinite-scroll, round 2
 
 ## Reviewed
 
-- Clean branch `infinite-scroll` at `9e722b0`. The diff from `main...9e722b0` covers 44 files, +2438 / -61 lines. Git diff checks passed.
-- Reviewed the Task 12 brief, scope, approved plan v4 and critique, development log, debt record, architecture, project standards and seven implementation increments.
-- Node 22.18.0 with the Windows ICU 74.2 library configured. API `node --test --test-concurrency=1` passed 97, failed 0 and skipped 1. Web `node node_modules/vitest/vitest.mjs run --maxWorkers=2` passed 246, failed 0 and skipped 1. Web `node node_modules/vite/bin/vite.js build` passed. No lint command is configured.
-- This review did not rerun emulators, browser checks or cloud operations. The 632-order unit test uses a query double. Live index inventory, migration and production readiness remain unverified.
+- Started on clean branch `infinite-scroll` with development marked done. `git diff main...a03538a` against Task 11 `eb14405` covers 23 files, +879 / -38 lines. The diff whitespace check passed.
+- Reviewed section 40 of the brief under confirmed scope v3, plan v7, critique approval `b8cf6c8`, the development log, debt record, previous review, branch history, architecture, AGENTS.md and all six project standards.
+- Node 22.18.0 ran `node --test --test-concurrency=1` in api with 85 passed, 0 failed and 1 skipped. In web, `node node_modules/vitest/vitest.mjs run --maxWorkers=2` had 249 passed, 0 failed and 1 skipped. `node node_modules/vite/bin/vite.js build` passed. No lint command is configured.
+- An additional in-memory ticket query check passed. A dangling event on the lookahead row caused no parent lookup. Only the visible event and artist were fetched. Making the dangling row visible caused the read to reject.
+- This review did not rerun emulators, Chromium, local provisioning or cloud operations. The development log records separate emulator results. R9 still requires Task Testing on the reviewed revision.
 
 ## Increments
 
 | Increment | Commit | Plan step or finding | Notes |
 | --- | --- | --- | --- |
-| A | `882fd2e` | Authenticated bounded reads | Canonical cursors bind collection and order. The reader checks relationships only for visible rows. |
-| B1 | `0edfe4b` | Native dependency | Student-approved dependency-only budget exception covers the manifest and lockfile. |
-| B2 | `97adff9` | Key generation and writes | Uses the approved bounded Chromium reference profile and derives keys from merged transaction data. |
-| C | `d3201e4` | Event queries and indexes | Prefix bounds preserve type priority. The two streams each read at most one page plus lookahead. The generator provides 79 partition indexes and one preview index. |
-| D | `a5460bc` | Seed, migration and persistence tests | Conditional writes and explicit apply guards conform. See F2 for persisted ordering coverage. |
-| E | `f3e0902` | Dashboard | Event counts and preview share a transaction. See F1. |
-| F | `44edea3` | Catalog loading | Shared observer and manual request path, stale guards and explicit retry conform. Mounted tests reuse ReadView. Existing relationship fixtures include 100 artists and 300 events. |
+| A | `882fd2e` | Authenticated reads | G2 retains the bounded query, canonical cursor and shared validators. |
+| B1, B2 | `0edfe4b`, `97adff9` | Historical dependency and keys | G3 and G5 removed the ordering runtime and packages. |
+| C, D | `d3201e4`, `a5460bc` | Historical queries, indexes and migration | G4, G2 and G3 removed these paths. The emulator traversal now covers both retained resources and deleted anchors. |
+| E, F | `f3e0902`, `44edea3` | Dashboard and list loading | G1 restored the original Dashboard and limited automatic loading to Artists and Tickets. |
+| Round 1 fixes | `ea9ec82`, `de5009c` | F1, F2 | Both former paths were subsequently removed. See the replacement checks below. |
+| G1 | `cb1eda9` | Browser behavior | Observer and button share a guarded request. Failed appends preserve rows and wait for retry. Cleanup aborts requests and disconnects observers. Route, session and revision checks discard stale results. Forms keep full parent choices. |
+| G4 | `eed5b4c` | Firebase configuration | Generator removed before its dependency. Baseline Firebase configuration and rules need no new indexes or deployment. |
+| G2 | `c67bb85` | API reads | Authentication precedes pagination validation. Only Artists and Tickets accept pages. Bare arrays and details remain available. Collection-bound cursors resume after the last visible ID. Firestore limits the primary query to size plus one before projection. |
+| G3 | `7ecac58` | Writes and seeds | Configuration, transactional writes and seed scripts match Task 11. No ordering key, migration or runtime switch remains. |
+| G5 | `91ed38f` | Dependency cleanup | Exactly +2/-503 across the two approved API package files. Both match Task 11. |
+| G6 | `550e6e4`, `a03538a` | Documentation and evidence | Active guidance describes pagination, independent full reads and scaling limits. Earlier operating instructions are explicitly superseded. |
 
 ## Findings
 
-| ID | Severity | Location | Finding | Rule | Required change |
-| --- | --- | --- | --- | --- | --- |
-| F1 | major | `api/src/dashboard.js:22` | A ready-mode preview can return an event whose artist is missing. The projection checks ID syntax only. The previous Dashboard and current detail reader reject the same event, so the preview can link to a failing detail. | DATA-1, R7 | Check the distinct artists referenced by the five projected rows in the same read-only transaction. Reject missing or malformed parents with the existing safe error. Add a dangling-parent regression test and keep the preview bounded. |
-| F2 | major | `api/integration/pagination.js:70` | The seven persisted orders stop at three criteria. The suite also takes Unicode expectations from host Node via sortEvents, which diverges from the approved Chromium reference on the documented pair. The query double cannot verify native Firestore bounds for the full order. | TEST-1, R3, brief section 32 | Add a mixed-direction four-criterion traversal against the disposable emulator with ties spanning pages. Include browser-derived Unicode expectations and reversed ID ties so host collation cannot mask a mismatch. Assert the exact concatenated order and cursor progression. |
+No new findings. No required code changes.
 
 ## Previous findings
 
-First review round. F1 and F2 are open.
+- **F1, major, resolved (DATA-1, R7).** The former preview could link to an event with a missing artist. The fix at `ea9ec82` validated parents before returning the preview. G1 and G2 then restored the Task 11 Dashboard and removed the separate preview endpoint. Full Events reads check all referenced artists through `referencedRecords` and `project`. Missing or malformed parents fail the read safely. `api/integration/read-api.js` covers invalid relationships. The baseline Dashboard tests cover independent totals, local-day preview and selective retry.
+- **F2, major, resolved under scope v3 (TEST-1, R3).** The former persisted traversal lacked four-field mixed ordering and independent Unicode expectations. `de5009c` added that check before G2 removed server-side Events sorting. The unchanged Task 11 comparator now runs on the complete Events array. Passing EventSort tests check mixed directions, four priorities, accent sensitivity and ascending raw ID ties. Mounted ReadView tests verify a single bare Events request and no pagination controls. Browser confirmation remains part of Task Testing.
 
 ## Tech debt
 
-- Every temporary placeholder is accounted for. TD-infinite-scroll-1 was resolved by the readiness gate.
-- No review findings accepted as debt.
+- All temporary placeholders are accounted for. G2 resolved TD-infinite-scroll-1. No finding was accepted as debt.
+- Independent pages have no shared snapshot. Concurrent inserts before the cursor can require reopening the list. Related reads add to the primary ticket query cost. Events, Dashboard and selectors retain collection-sized reads.
 
 ## Decision
 
-Changes requested. Return to task-development for F1 and F2, then repeat independent review before task-testing.
+Approved for Task Testing. Student application verification remains required before GitOps.
+
+Next: task-testing

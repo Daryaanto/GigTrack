@@ -1,12 +1,14 @@
 ---
 task: infinite-scroll
 artifact: dev-log
-plan_version: 4
-round: 2
+plan_version: 7
+round: 3
 status: done
 ---
 
 # Task 12 development log
+
+Scope v3 at 671e9fc and plan v7 at 5848dcc govern the current implementation. See the development round 3 section below. The earlier increments and fixes record historical results only. Their Events ordering, deployment and migration instructions are superseded.
 
 Plan v4 at d7866a7 passed independent critique in 3565bbd.
 
@@ -93,3 +95,43 @@ Review commit `871324d` requested F1 and F2. Verified F1 commit `ea9ec8274b48e41
 Verified F2 commit `de5009c6a2c82126aa9b66617f40a4b829b1c2ce`. Only `api/integration/pagination.js` changed in this increment. A 12-event fixture assigns smaller IDs to the later Chromium name. Four three-record pages check ascending name, descending type, ascending date and descending venue, including tied values across boundaries. The test checks each page, every anchor ID, distinct continuation tokens and final exhaustion against explicit expectations.
 
 The disposable demo-gigtrack Firestore run passed both the enclosing integration test and its new subtest. Same commands as B2 yielded 97 API passes and 246 frontend passes, one skip each, and a passing 76-module build. Independent re-review remains pending.
+
+## Scope v3 - development round 3
+
+Plan v7 approved at b8cf6c8. Earlier Events pagination work and cloud prerequisites are superseded. Local ICU provisioning and read-only inventory took place under the former scope. No cloud writes were performed.
+
+### G1. Restore browser behavior
+
+Verified cb1eda9. Restored DashboardView and its test to eb14405 and removed useDashboard. Simplified api.js, the catalog store, useCatalogRead and ReadView to request pages only for Artists and Tickets. Events use one array read and local sorting. ReadView tests cover stale continuations, service errors without fallback, denied reads and sorting without refetching. Existing form and integration tests already supported this split. Review cancellation and observer cleanup across routes.
+
+215 production lines across six files. Node 22.18.0 API tests passed 91 with seven skips without native configuration, Vitest passed 249 with one skip and the production build passed. Dashboard files matched the Task 11 baseline. No cloud operations.
+
+### G4. Restore Firebase configuration
+
+Verified eed5b4c. Removed the local index manifest, generator and generator test and restored firebase.json to eb14405. Rules and emulator ports matched the baseline. This removes the last generator import of partitionOrder before G2. No deployment. 133 production lines across three files. API 90 passed with seven skips, web 249 passed with one skip and production build passed.
+
+### G2. Narrow API reads
+
+Verified c67bb85. Removed the Dashboard and event page modules and their dedicated tests. The read router authenticates before rejecting unsupported pagination. The parser retains versioned collection and ID cursors for Artists and Tickets. Read records still validate referenced events and artists for visible rows. Updated router, cursor and emulator pagination tests. Review cursor bounds, bare reads and relationship handling.
+
+186 production lines across five files. API 89 passed with six skips, web 249 passed with one skip and the production build passed. The isolated demo-gigtrack Firestore pagination test passed for both resources including deleted cursor anchors after retrying outside the sandbox for CLI configuration access.
+
+### G3. Restore writes, configuration and seeds
+
+Verified 7ecac58. Restored config, write-records, seed-cloud and seed-store plus configuration and seed tests to eb14405. Removed the event-order module, migration utility, dedicated tests and collation fixture. Transaction checks and create-only seed safeguards remain unchanged. Review normal POST and merged PATCH behavior.
+
+206 production lines across six files. API 85 passed with one skip, web 249 passed with one skip, production build passed. The isolated demo-gigtrack Firestore write-records run passed all 10 checks including concurrent updates and reference protection.
+
+### G5. Dependency cleanup
+
+Verified 91ed38f. The approved +2/-503 reversal changed only api/package.json and api/package-lock.json. Compared both dependency maps to eb14405 and confirmed only Koffi and its 20 platform packages were removed. The clean install succeeded with npm 8.19.4 engine and UUID deprecation warnings. Confirmed no Koffi in the installed tree. Verified the Task 12 ICU installation against the pinned archive before removing it, the temporary probe and matching user variable. Shared tools were preserved.
+
+With the native dependency removed, Node 22.18.0 API tests passed 85 with one skip, web tests passed 249 with one skip and the production build passed. No cloud operations.
+
+### G6. Documentation and verification evidence
+
+Verified 550e6e4. README.md documents authenticated page requests, limits, continuation, retry and array consumers. docs/ARCHITECTURE.md describes the query and browser lifecycle. docs/TECH_DEBT.md retains the full Events read cost without assigning server-side sorting to this task. The existing api/.env.example already matched the restored configuration. The task debt file records the resolved temporary gate, related reads, concurrent changes and memory limits.
+
+Node 22.18.0 ran the API suite with node --test --test-concurrency=1 (85 passed, one skipped), Vitest with two workers (249 passed, one skipped) and the Vite production build (75 modules). No lint command is defined. git diff --check passed. The active source, tests, manifests, Firebase configuration and documentation audit found no remaining event ordering flags, native packages, migration imports or Dashboard API calls.
+
+Development is complete for scope v3. Independent review should compare the final branch with eb14405, including the replacement coverage for F1 and F2, ticket reference validation, cursor boundaries, stale requests and local sorting. Independent review and Task Testing remain pending. Stop before GitOps for student application verification.

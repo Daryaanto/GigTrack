@@ -26,6 +26,9 @@ async function mount(path, admin = true) {
   })
   const request = vi.fn(async (url, options) => {
     if (options.method) return writes(url, options)
+    if (url.startsWith('/api/artists?')) {
+      return Response.json({ items: [artist], pagination: { hasMore: false, nextCursor: null } })
+    }
     if (url.endsWith('/missing')) return new Response(null, { status: 404 })
     if (url.endsWith('/another')) return Response.json({ ...artist, id: 'another' })
     return Response.json(url.endsWith('/artists') ? [artist] : artist)
@@ -74,7 +77,8 @@ test('Add opens a blank labeled form and POST shows the saved detail and refresh
   }))
   await router.push('/artists')
   await vi.waitFor(() => expect(find('ul')?.textContent).toContain('New artist'))
-  expect(find('[role=status]')).toBeNull()
+  expect(find('.notice')).toBeNull()
+  expect(find('.pagination [role=status]').textContent).toContain('1 artist loaded')
 })
 
 test('editing preloads a seeded artist and sends only a changed name', async () => {

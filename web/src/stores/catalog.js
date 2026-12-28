@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
-import { apiGet, apiWrite } from '../api.js'
+import { apiGet, apiWrite, catalogPage } from '../api.js'
 import { validId, validRecord } from '../catalogRecords.js'
 import { useAuthStore } from './auth.js'
 import { defaultEventSortCriteria, validEventSort } from '../eventSort.js'
@@ -67,6 +67,21 @@ export const useCatalogStore = defineStore('catalog', () => {
     return { kind: 'list', rows: data }
   }
 
+  async function loadPage(resource, cursor, signal) {
+    const version = revision.value
+    const result = await catalogPage(auth, resource, cursor, signal)
+    if (signal.aborted || version !== revision.value) return { kind: 'cancelled' }
+    if (result.kind !== 'success') return result
+    const { items, pagination } = result.data ?? {}
+    if (!Array.isArray(items) || items.length > 20 || !items.every(row => validRecord(resource, row)) ||
+        typeof pagination?.hasMore !== 'boolean') return { kind: 'error' }
+    const { hasMore, nextCursor } = pagination
+    if (hasMore && (!items.length || typeof nextCursor !== 'string' ||
+        !/^[A-Za-z0-9_-]{1,5000}$/.test(nextCursor))) return { kind: 'error' }
+    if (!hasMore && nextCursor !== null) return { kind: 'error' }
+    return { kind: 'list', rows: items, nextCursor }
+  }
+
   async function write(resource, options) {
     if (pending.value) return { kind: 'busy' }
     const owner = new AbortController()
@@ -113,7 +128,7 @@ export const useCatalogStore = defineStore('catalog', () => {
   }
 
   return {
-    revision, eventSort, setEventSort, resetEventSort, pending, load, create, update, remove,
+    revision, eventSort, setEventSort, resetEventSort, pending, load, loadPage, create, update, remove,
     invalidate, announce, takeNotice, discardNotice,
   }
 })

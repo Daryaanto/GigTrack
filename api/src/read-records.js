@@ -1,3 +1,7 @@
+import { FieldPath } from 'firebase-admin/firestore'
+import { isCalendarDate, isValidId } from './record-values.js'
+import { pageResponse } from './pagination.js'
+export { isCalendarDate, isValidId } from './record-values.js'
 import { closeServerFirebase, serverFirestore } from './firebase-admin.js'
 
 export function getConnection() {
@@ -5,18 +9,6 @@ export function getConnection() {
 }
 
 export const closeConnection = closeServerFirebase
-
-export function isValidId(id) {
-  return typeof id === 'string' && id.length > 0 && id.isWellFormed() &&
-    Buffer.byteLength(id) <= 1500 && !id.includes('/') &&
-    id !== '.' && id !== '..' && !/^__.*__$/s.test(id)
-}
-
-export function isCalendarDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const date = new Date(value)
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
-}
 
 export function project(collection, snapshot) {
   const { id } = snapshot
@@ -47,19 +39,30 @@ async function referencedRecords(db, collection, ids) {
   return snapshots.map(snapshot => project(collection, snapshot))
 }
 
-export async function readRecords(collection, id) {
-  const { db } = await getConnection()
+export async function readRecords(collection, id, page, { db } = getConnection()) {
+  if (page && (id !== undefined || !['artists', 'tickets'].includes(collection))) {
+    throw new Error('Unsupported page request')
+  }
   const source = db.collection(collection)
   const detail = id !== undefined
-  const docs = detail ? [await source.doc(id).get()] : (await source.get()).docs
+  let docs
+  if (page) {
+    let query = source.orderBy(FieldPath.documentId())
+    if (page.anchor) query = query.startAfter(page.anchor.id)
+    docs = (await query.limit(page.limit + 1).get()).docs
+  } else {
+    docs = detail ? [await source.doc(id).get()] : (await source.get()).docs
+  }
   if (detail && !docs[0].exists) return null
 
-  const rows = docs.map(doc => project(collection, doc))
+  const visible = page ? docs.slice(0, page.limit) : docs
+  const rows = visible.map(doc => project(collection, doc))
   if (collection !== 'artists') {
     const events = collection === 'tickets'
       ? await referencedRecords(db, 'events', rows.map(row => row.eventId))
       : rows
     await referencedRecords(db, 'artists', events.flatMap(event => event.artistIds))
   }
+  if (page) return pageResponse(page, rows, docs.length > page.limit)
   return detail ? rows[0] : rows
 }

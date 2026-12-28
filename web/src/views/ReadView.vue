@@ -5,7 +5,7 @@ import { enabledResources } from '../catalogForm.js'
 import { sortEvents } from '../eventSort.js'
 import { useAuthStore } from '../stores/auth.js'
 import { useCatalogStore } from '../stores/catalog.js'
-import { useRead } from '../useRead.js'
+import { useCatalogRead } from '../useCatalogRead.js'
 import { useMutation } from '../useMutation.js'
 import DeleteRecord from '../components/DeleteRecord.vue'
 import EventSortControls from '../components/EventSortControls.vue'
@@ -15,7 +15,7 @@ const props = defineProps({
   id: String,
 })
 const titles = { artists: 'Artists', events: 'Events', tickets: 'Tickets' }
-const state = useRead(props)
+const { state, sentinel, loadMore, retry } = useCatalogRead(props)
 const record = computed(() => state.value.record)
 const auth = useAuthStore()
 const catalog = useCatalogStore()
@@ -92,15 +92,18 @@ async function remove(id) {
     <DeleteRecord v-else-if="canManage && !confirmed && state.kind === 'detail' && (deletingHere || !busy)"
       :key="route.fullPath" :resource="resource" :record="record" :pending="deletingHere" :error="error"
       :uncertain="uncertain" @confirm="remove" @clear="clearError" />
+    <EventSortControls v-if="resource === 'events' && id === undefined && state.kind === 'list'" />
     <p v-if="state.kind === 'loading'" role="status">Loading…</p>
     <template v-else-if="state.kind === 'missing'">
       <p role="status">Record not found.</p>
       <RouterLink :to="{ name: resource }">Back to {{ titles[resource] }}</RouterLink>
     </template>
     <p v-else-if="state.kind === 'session'" role="alert">Could not verify your session. Sign out and sign in again.</p>
-    <p v-else-if="state.kind === 'error'" role="alert">Could not load {{ resource }}.</p>
+    <template v-else-if="state.kind === 'error'">
+      <p role="alert">Could not load {{ resource }}.</p>
+      <button v-if="id === undefined" type="button" @click="retry">Retry</button>
+    </template>
     <template v-else-if="state.kind === 'list'">
-      <EventSortControls v-if="resource === 'events'" />
       <p v-if="!state.rows.length" role="status">No {{ resource }} yet.</p>
       <ul v-else>
         <li v-for="row in listRows" :key="row.id">
@@ -109,6 +112,18 @@ async function remove(id) {
           </RouterLink>
         </li>
       </ul>
+      <div v-if="state.rows.length && resource !== 'events'" class="pagination">
+        <p role="status">
+          {{ state.rows.length }} {{ state.rows.length === 1 ? resource.slice(0, -1) : resource }} loaded.
+          <span v-if="state.loadingMore">Loading more…</span>
+          <span v-else-if="!state.nextCursor">End of list.</span>
+        </p>
+        <p v-if="state.failed" role="alert">Could not load more {{ resource }}.</p>
+        <button v-if="state.nextCursor" ref="sentinel" type="button"
+          :disabled="state.loadingMore" @click="loadMore">
+          {{ state.failed ? 'Retry loading more' : 'Load More' }}
+        </button>
+      </div>
     </template>
     <dl v-else>
       <dt>ID</dt>
@@ -154,7 +169,10 @@ async function remove(id) {
   padding: .5rem .75rem;
   margin-bottom: 1rem;
 }
-.notice button {
+.pagination {
+  padding-bottom: 4rem;
+}
+button {
   background: transparent;
   color: inherit;
   font: inherit;

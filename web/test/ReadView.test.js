@@ -40,14 +40,18 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function mount(path, admin = false) {
+async function mount(path, admin = false, rawPage = false) {
   const calls = []
   vi.stubGlobal('fetch', (url, { signal, headers, redirect, method, body }) => {
     expect(headers.Authorization).toBe('Bearer reader-token')
     expect(redirect).toBe('error')
     const pending = Promise.withResolvers()
     calls.push({ url, signal, method, body, ...pending })
-    return pending.promise
+    return pending.promise.then(async result => {
+      if (rawPage || !url.includes('?') || !result.ok) return result
+      const data = await result.json()
+      return Array.isArray(data) ? pageResponse(data) : result
+    })
   })
   const pinia = createPinia()
   const router = createAppRouter(pinia, createMemoryHistory())
@@ -70,6 +74,10 @@ function response(data, status = 200) {
   return { status, ok: status === 200, json: vi.fn(async () => data) }
 }
 
+function pageResponse(items, nextCursor = null) {
+  return response({ items, pagination: { hasMore: nextCursor !== null, nextCursor } })
+}
+
 async function settle() {
   await new Promise(resolve => setTimeout(resolve, 0))
   await nextTick()
@@ -77,6 +85,90 @@ async function settle() {
 
 const earlier = { ...event, id: 'earlier', date: '2027-12-31', type: 'concert', name: 'Solo', venue: 'Arena' }
 const eventRows = [event, earlier]
+
+test.each([['artists', artist], ['tickets', ticket]])(
+  'observer and manual retry share bounded requests for %s', async (resource, row) => {
+    const observers = []
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(notify) {
+        this.enter = () => notify([{ isIntersecting: true }])
+        observers.push(this)
+      }
+      observe(element) { expect(element.textContent.trim()).toBe('Load More') }
+      disconnect = vi.fn()
+    })
+    const { main, calls } = await mount('/' + resource, false, true)
+    expect(calls[0].url).toContain('?page=1&limit=20')
+    calls[0].resolve(pageResponse([row], 'next'))
+    await settle()
+    observers[0].enter()
+    observers[0].enter()
+    await settle()
+    expect(calls).toHaveLength(2)
+    expect(calls[1].url).toContain('&cursor=next')
+    expect(main.querySelector('.pagination button').disabled).toBe(true)
+    expect(observers[0].disconnect).toHaveBeenCalled()
+    calls[1].reject(new Error('offline'))
+    await settle()
+    expect(main.querySelectorAll('li')).toHaveLength(1)
+    expect(main.querySelector('[role=alert]').textContent).toContain('Could not load more')
+    expect(observers).toHaveLength(1)
+    main.querySelector('.pagination button').click()
+    await settle()
+    expect(calls[2].url).toBe(calls[1].url)
+    calls[2].resolve(pageResponse([row, { ...row, id: 'second' }], 'last'))
+    await settle()
+    expect(main.querySelectorAll('li')).toHaveLength(2)
+    observers[1].enter()
+    await settle()
+    calls[3].resolve(pageResponse([{ ...row, id: 'third' }]))
+    await settle()
+    observers[1].enter()
+    await settle()
+    expect(calls).toHaveLength(4)
+    expect(main.querySelectorAll('li')).toHaveLength(3)
+    expect(main.querySelector('.pagination button')).toBeNull()
+    expect(main.textContent).toContain('End of list.')
+  })
+
+test.each(['artists', 'tickets'])('manual %s loading ignores stale pages after writes and route exit', async resource => {
+  vi.stubGlobal('IntersectionObserver', undefined)
+  const { main, calls, catalog, router } = await mount('/' + resource, false, true)
+  const row = resource === 'artists' ? artist : ticket
+  calls[0].resolve(pageResponse([row], 'old'))
+  await settle()
+  main.querySelector('.pagination button').click()
+  await settle()
+  catalog.invalidate()
+  await settle()
+  expect(calls[1].signal.aborted).toBe(true)
+  expect(calls[2].url).toBe(calls[0].url)
+  calls[1].resolve(pageResponse([row]))
+  await settle()
+  expect(main.querySelectorAll('li')).toHaveLength(0)
+  await router.push('/about')
+  await settle()
+  expect(calls[2].signal.aborted).toBe(true)
+  calls[2].resolve(pageResponse([row]))
+  await settle()
+  expect(main.querySelector('.pagination')).toBeNull()
+})
+
+test.each(['artists', 'tickets'])('initial %s service errors never trigger a full read', async resource => {
+  const { main, calls } = await mount('/' + resource)
+  calls[0].resolve(response({}, 503))
+  await settle()
+  expect(calls.map(call => call.url)).toEqual(['/api/' + resource + '?page=1&limit=20'])
+  expect(main.querySelector('[role=alert]').textContent).toContain('Could not load')
+})
+
+test.each(['/events', '/events/first'])('denied reads show a safe error on %s', async path => {
+  const { main, calls } = await mount(path)
+  calls[0].resolve(response({}, 403))
+  await settle()
+  expect(main.querySelector('[role=alert]').textContent).toContain('Could not load events')
+  expect(main.querySelector('.pagination')).toBeNull()
+})
 
 async function selectSort(main, control, index, value) {
   const select = main.querySelector('#event-sort-' + control + '-' + index)
@@ -121,7 +213,8 @@ test.each([false, true])('T6 accessible event ordering without extra requests, a
     await chooseOrder(main, key)
     expect(links()).toEqual([first, second])
   }
-  expect(calls).toHaveLength(1)
+  expect(calls.map(call => call.url)).toEqual(['/api/events'])
+  expect(main.querySelector('.pagination')).toBeNull()
   await chooseOrder(main, 'date-desc')
   main.querySelector('li a').click()
   await settle()
@@ -296,7 +389,7 @@ test.each([['artists', artist], ['events', event], ['tickets', ticket]])(
     calls[1].resolve({ status: 204, ok: true })
     await settle()
     expect(router.currentRoute.value.path).toBe('/' + resource)
-    expect(calls.at(-1).url).toBe('/api/' + resource)
+    expect(calls.at(-1).url).toBe('/api/' + resource + (resource === 'events' ? '' : '?page=1&limit=20'))
     calls.at(-1).resolve(response([]))
     await settle()
     expect(main.textContent).toContain('deleted')
@@ -386,7 +479,7 @@ test.each([
   const path = '/' + resource
   const { calls, main } = await mount(path)
   expect(main.textContent).toContain('Loading…')
-  expect(calls[0].url).toBe('/api' + path)
+  expect(calls[0].url).toBe('/api' + path + (resource === 'events' ? '' : '?page=1&limit=20'))
   calls[0].resolve(response([row]))
   await settle()
   expect(main.querySelector('a').textContent.trim()).toBe(label)

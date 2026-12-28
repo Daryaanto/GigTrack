@@ -12,6 +12,24 @@ import { createAuthentication } from '../src/authentication.js'
 
 const authenticate = createAuthentication(async token => ({ uid: 'reader', admin: token === 'admin' }))
 
+test('pagination authenticates first and preserves bare list reads', async t => {
+  const result = { items: [], pagination: { hasMore: false, nextCursor: null } }
+  const read = t.mock.fn(async (collection, id, page) => page ? result : [])
+  const check = await listen(t, express().use(createReadRouter(authenticate, read)))
+  await check('/api/artists?page=1&limit=0', 401, { error: 'Unauthorized' }, null)
+  await check('/api/tickets?page=1&cursor=bad', 400, { error: 'Invalid pagination' })
+  await check('/api/events?page=1&sort=id:asc', 400, { error: 'Invalid pagination' })
+  await check('/api/events?page=1', 400, { error: 'Invalid pagination' })
+  assert.equal(read.mock.callCount(), 0)
+  await check('/api/artists?page=1', 200, result)
+  await check('/api/tickets?page=1&limit=100', 200, result, 'admin')
+  await check('/api/events', 200, [])
+  assert.equal(read.mock.calls[0].arguments[2].limit, 20)
+  assert.equal(read.mock.calls[1].arguments[2].limit, 100)
+  await check('/api/artists', 200, [])
+  await check('/api/tickets', 200, [])
+})
+
 async function listen(t, target) {
   const server = target.listen(0, '127.0.0.1')
   await once(server, 'listening')

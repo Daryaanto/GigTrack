@@ -1,13 +1,14 @@
+import { parsePage, InvalidPage } from './pagination.js'
 import { Router } from 'express'
 import { isValidId, readRecords } from './read-records.js'
 
-async function boundedRead(read, collection, id, timeoutMs) {
+async function boundedRead(read, timeoutMs) {
   let timer
   try {
     const deadline = new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error('Read timeout')), timeoutMs)
     })
-    return await Promise.race([read(collection, id), deadline])
+    return await Promise.race([read(), deadline])
   } finally {
     clearTimeout(timer)
   }
@@ -28,12 +29,16 @@ export function createReadRouter(authenticate, read = readRecords, timeoutMs = 1
       }
 
       try {
-        const result = await boundedRead(read, collection, id, timeoutMs)
+        const page = parsePage(collection, id, req.originalUrl)
+        const result = await boundedRead(() => read(collection, id, page), timeoutMs)
         if (result === null) {
           return res.status(404).json({ error: 'Record not found' })
         }
         return res.json(result)
-      } catch {
+      } catch (error) {
+        if (error instanceof InvalidPage) {
+          return res.status(400).json({ error: 'Invalid pagination' })
+        }
         return res.status(500).json({ error: 'Read failed' })
       }
     })

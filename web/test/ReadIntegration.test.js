@@ -64,6 +64,12 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
     async function list(resource, labels) {
       const title = resource[0].toUpperCase() + resource.slice(1)
       await click('nav a', title, '/' + resource, 'main > section > ul a')
+      while (host.querySelector('.pagination button')) {
+        const previous = allText('main ul a').length
+        host.querySelector('.pagination button').click()
+        await vi.waitFor(() => expect(allText('main ul a').length).toBeGreaterThan(previous),
+          { timeout: 12_000 })
+      }
       expect(allText('main a').sort()).toEqual(labels.sort())
     }
     async function detail(resource, row, label) {

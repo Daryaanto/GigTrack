@@ -3,6 +3,10 @@ Browser checks verified empty lists, missing details and loading and error state
 
 ## Open
 
+- `KI-infinite-scroll-1` (pagination) — Each page reflects a separate read. A record inserted before the current cursor may appear only after you leave and reopen the list. Deleting the previous page's last record still allows continuation.
+- `KI-infinite-scroll-2` (Windows tooling) — A locked native module interrupted installation, and system npm omitted the Windows Rolldown binding. The isolated web install succeeded with Node 22.18.0, npm 10.9.3 and `ci --include=optional --ignore-scripts`. See the [installation notes](../work/done/infinite-scroll/test-report.md#failures-and-known-issues).
+- `KI-infinite-scroll-3` (coverage) — [Automated browser checks](../work/done/infinite-scroll/test-report.md#exploratory-checks) used Chromium 140 and disposable emulators. They did not cover screen readers or live cloud operation.
+
 - `KI-advanced-sorting-1` (Windows tooling) — Clean installs passed with Node 22.18.0 and npm 8.19.4. Faker requested npm 9 or later and npm reported existing uuid and whatwg-encoding deprecations. See the [test results](../work/done/advanced-sorting/test-report.md#automated-tests).
 - `KI-advanced-sorting-2` (coverage) — [Keyboard and layout checks](../work/done/advanced-sorting/test-report.md#exploratory-checks) used desktop Chromium at 360 and 1280 pixels in both themes. Physical devices, screen readers and cloud IAM were outside the automated checks.
 

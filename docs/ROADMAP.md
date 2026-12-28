@@ -25,7 +25,7 @@
 ## Roadmap 2 — Supplementary tasks
 
 - [x] Task 11 — Advanced Multi-Criteria Sorting (`advanced-sorting`, +5) ([PR #15](https://github.com/Daryaanto/GigTrack/pull/15))
-- [ ] Task 12 — Infinite Scroll & Pagination (+5)
+- [x] Task 12 — Infinite Scroll & Pagination for Artists and Tickets (`infinite-scroll`, +5) ([PR #16](https://github.com/Daryaanto/GigTrack/pull/16))
 - [ ] Task 13 — UI/UX Design & Polish
 - [ ] Task 14 — Assignment Compliance Audit
 - [ ] Task 15 — Real-Time Updates (+5)

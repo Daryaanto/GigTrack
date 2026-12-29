@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import { expect, onTestFinished, test, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { createMemoryHistory } from 'vue-router'
 import { createPinia } from 'pinia'
@@ -74,6 +76,8 @@ async function mountApp(initialPath) {
 
   function expectTheme(theme, label) {
     expect(store.theme).toBe(theme)
+    expect(document.documentElement.dataset.theme).toBe(theme)
+    expect(document.documentElement.style.colorScheme).toBe(theme)
     expect(host.firstElementChild.dataset.theme).toBe(theme)
     expect(button.textContent.trim()).toBe(label)
   }
@@ -106,37 +110,87 @@ test.each([
 })
 
 test('the theme action updates the shell and survives navigation', async () => {
+  loadHead()
   const { clickLink, expectPage, store, button, expectTheme } = await mountApp('/')
   const toggle = vi.spyOn(store, 'toggleTheme')
-  expectTheme('light', 'Switch to dark')
+  expectTheme('dark', 'Switch to light')
   button.click()
   await nextTick()
   expect(toggle).toHaveBeenCalledTimes(1)
-  expectTheme('dark', 'Switch to light')
+  expectTheme('light', 'Switch to dark')
 
   await clickLink('About')
   expectPage('/about', 'About GigTrack', 'About')
-  expectTheme('dark', 'Switch to light')
+  expectTheme('light', 'Switch to dark')
   await clickLink('Home')
   expectPage('/', 'GigTrack', 'Home')
-  expectTheme('dark', 'Switch to light')
+  expectTheme('light', 'Switch to dark')
   await clickLink('About')
   expectPage('/about', 'About GigTrack', 'About')
-  expectTheme('dark', 'Switch to light')
+  expectTheme('light', 'Switch to dark')
 
   button.click()
   await nextTick()
   expect(toggle).toHaveBeenCalledTimes(2)
-  expectTheme('light', 'Switch to dark')
+  expectTheme('dark', 'Switch to light')
 })
 
-test('a fresh app starts light after an app unmounts in dark mode', async () => {
-  const first = await mountApp('/')
-  first.button.click()
-  await nextTick()
-  first.expectTheme('dark', 'Switch to light')
-  first.unmount()
+const html = readFileSync('index.html', 'utf8')
 
-  const second = await mountApp('/')
-  second.expectTheme('light', 'Switch to dark')
+function loadHead() {
+  const page = new DOMParser().parseFromString(html, 'text/html')
+  document.documentElement.dataset.theme = page.documentElement.dataset.theme
+  runInNewContext(page.head.querySelector('script:not([src])').textContent, { document, localStorage })
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  localStorage.clear()
+  delete document.documentElement.dataset.theme
+  document.documentElement.style.removeProperty('color-scheme')
+})
+
+test.each(['dark', 'light', 'invalid', 'LIGHT'])('validates %s before mounting Vue', async value => {
+  localStorage.setItem('gigtrack-theme', value)
+  loadHead()
+  const expected = value === 'light' ? 'light' : 'dark'
+  expect(document.documentElement.dataset.theme).toBe(expected)
+  const app = await mountApp('/')
+  app.expectTheme(expected, expected === 'dark' ? 'Switch to light' : 'Switch to dark')
+})
+
+test('the selected theme survives a reload in either direction', async () => {
+  loadHead()
+  for (const theme of ['light', 'dark']) {
+    const first = await mountApp('/')
+    first.button.click()
+    await nextTick()
+    expect(localStorage.getItem('gigtrack-theme')).toBe(theme)
+    first.unmount()
+    loadHead()
+    const second = await mountApp('/')
+    second.expectTheme(theme, theme === 'dark' ? 'Switch to light' : 'Switch to dark')
+    second.unmount()
+  }
+})
+
+test('a blocked read keeps dark and still allows a later write', async () => {
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(() => { throw new Error('blocked') })
+  loadHead()
+  const app = await mountApp('/')
+  app.expectTheme('dark', 'Switch to light')
+  app.button.click()
+  await nextTick()
+  expect(localStorage.getItem('gigtrack-theme')).toBe('light')
+})
+
+test('a blocked write leaves the theme usable during navigation', async () => {
+  localStorage.setItem('gigtrack-theme', 'light')
+  loadHead()
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
+  const app = await mountApp('/')
+  app.button.click()
+  await app.clickLink('About')
+  app.expectTheme('dark', 'Switch to light')
+  expect(localStorage.getItem('gigtrack-theme')).toBe('light')
 })

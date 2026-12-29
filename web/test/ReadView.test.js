@@ -222,10 +222,15 @@ test.each([false, true])('T6 accessible event ordering without extra requests, a
   const first = '/events/earlier'
   const second = '/events/' + encodeURIComponent(id)
   expect(links()).toEqual([first, second])
-  expect(main.parentElement.dataset.theme).toBe('light')
+  onTestFinished(() => {
+    delete document.documentElement.dataset.theme
+    document.documentElement.style.removeProperty('color-scheme')
+    localStorage.removeItem('gigtrack-theme')
+  })
+  expect(main.parentElement.dataset.theme).toBe('dark')
   main.parentElement.querySelector('button').click()
   await nextTick()
-  expect(main.parentElement.dataset.theme).toBe('dark')
+  expect(main.parentElement.dataset.theme).toBe('light')
   for (const key of ['date-desc', 'name-asc', 'type-desc', 'venue-desc']) {
     await chooseOrder(main, key)
     expect(links()).toEqual([second, first])

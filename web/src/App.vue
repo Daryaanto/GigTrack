@@ -85,13 +85,6 @@ async function logout() {
   box-sizing: border-box;
   min-height: 100vh;
   padding: 1rem;
-  color: #172033;
-  background: #fff;
-}
-
-[data-theme="dark"] {
-  color: #f1f5f9;
-  background: #172033;
 }
 
 nav, .account {

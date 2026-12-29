@@ -1,7 +1,19 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8">
+    <script>
+      {
+        const root = document.documentElement
+        try {
+          const theme = localStorage.getItem('gigtrack-theme')
+          if (theme === 'light' || theme === 'dark') root.dataset.theme = theme
+        } catch {
+          // Keep the dark default when browser storage is restricted.
+        }
+        root.style.colorScheme = root.dataset.theme
+      }
+    </script>
     <link rel="icon" href="data:,">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GigTrack</title>

@@ -135,10 +135,15 @@ test('T3 loading is distinct from confirmed zeros, all past and both theme state
   for (const resource of ['artists', 'events', 'tickets']) {
     expect(main.textContent).toContain('No ' + resource + ' yet.')
   }
-  expect(host.firstElementChild.dataset.theme).toBe('light')
+  onTestFinished(() => {
+    delete document.documentElement.dataset.theme
+    document.documentElement.style.removeProperty('color-scheme')
+    localStorage.removeItem('gigtrack-theme')
+  })
+  expect(host.firstElementChild.dataset.theme).toBe('dark')
   host.querySelector('button').click()
   await nextTick()
-  expect(host.firstElementChild.dataset.theme).toBe('dark')
+  expect(host.firstElementChild.dataset.theme).toBe('light')
   data.events = [old]
   catalog.invalidate()
   await settle()

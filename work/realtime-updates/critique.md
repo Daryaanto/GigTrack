@@ -1,43 +1,47 @@
 ---
 task: realtime-updates
 artifact: critique
-round: 1
-plan_version: 1
-verdict: changes-requested
+round: 2
+plan_version: 2
+verdict: approved
 ---
 
-# Task 13 plan critique, round 1
+# Task 13 plan critique, round 2
 
-Reviewed committed plan v1 at `d585b49` on `realtime-updates` against confirmed scope v1, the student's request, the repository standards, and the Task 12 implementation and test report. This was a source review.
+Reviewed plan v2 at `e1cac20` on the clean `realtime-updates` branch against the original request, confirmed scope v1, round 1 findings, project documents, Task 12 results and current source and tests. This review did not run tests or access Firebase.
 
 ## Checklist
 
 | Check | Result | Notes |
 | --- | --- | --- |
-| Scope coverage | Fail | The proposed refresh recovery can miss changes after an Express read fails. The edit and selector transitions need clarification. See C1 and C3. |
-| Independently testable increments and existing behavior | Fail | Step 2 activates behavior whose regression fixes and test updates are assigned to Step 3. See C2. |
-| Production lines, files, and dependencies | Recheck | I estimate 55–80 changed lines in 3 files for Step 1, 240–330 in 7 for Step 2, and 85–140 in 4 for Step 3 as written. The installed Firebase SDKs cover the runtime needs. Re-estimate each increment after moving the consumer changes and adding recovery. |
-| Essential tests and commands | Fail | Named suites and disposable emulator commands cover the main paths. Add the failure and form cases in C1 and C3, and assign each affected regression to the increment that changes its behavior. |
-| Concision and snippets | Pass | 116 lines, with focused rules and counter snippets. |
-| Standards and architecture | Pass | API-1 preserves HTTP status and bodies, DATA-1 keeps the existing relationship checks and transaction, and SEC-1 limits browser Firestore access to an authenticated document listener. GIT-1 and separate emulator and browser evidence remain in the plan. |
-| Complexity and placeholders | Pass | The existing Vue, Pinia, Express, and Firebase components cover the work. No new service, alternate operating mode, migration, or placeholder is needed. |
-| Risks | Fail | The plan identifies startup, session, pagination, and shared-document contention risks. It still needs to address failed snapshot-triggered reads. |
+| Every scope requirement is covered | Pass | T1–T2 cover atomic publication and access (R1–R2). T3–T4 exercise session ownership, refresh, lists and forms (R3–R7). T5–T6 require mounted integration, separate browser sessions and handoff evidence (R8). |
+| One logical increment at a time and existing behavior preserved | Pass | Express publication works before subscription. Local writes exercise selective refresh and consumer protections before live delivery. Artists and Tickets retain cursor paging. Events retain complete reads and client sorting. |
+| Increment budget | Pass | My estimates are 50–80 changed production lines in 3 files for publication, 180–260 in 6 for readers and forms, and 220–300 in 5 for listener coordination and integration. Each uses existing dependencies. |
+| Essential tests and commands | Pass | Existing router, transaction, rules, mounted view and emulator entry points match the inventory. The plan includes regression and build commands, isolated demo runs and the offline seed test. TEST-1 separates mocked, emulator and browser evidence. |
+| Concision | Pass | 133 lines. Snippets cover only the rule and version ordering. |
+| Standards | Pass | API-1 preserves statuses and bodies. DATA-1 keeps parent and deletion checks. SEC-1 retains server authorization and restricts direct access. JS-1 fits the existing modules. GIT-1 leaves Git writes to the student. |
+| Architecture | Pass | The existing Admin transaction can return an exact counter. The fixed document listener shares the Auth app. Both Pinia loaders still use authenticated Express reads. |
+| No over-engineering | Pass | One document, one subscription and per-resource revisions avoid a second catalog cache, polling and additional infrastructure. |
+| Placeholders | Pass | None planned. The report will record operational limits and manual publication steps. |
+| Snippets correct and secure | Pass | The exact authenticated get exception leaves list and write access denied. Ordered acknowledgements cover queued advances without suppressing a later counter. |
+| Risks identified | Pass | Startup races, reconnect, failed reads, stale sessions and cursors, contention, read costs and out-of-band writes have explicit handling or documented limits. |
 
 ## Required changes
 
-| ID | Plan section | Problem | Required change |
-| --- | --- | --- | --- |
-| C1 | Step 2.4–2.6, Step 3, T3–T4 | `flush` marks a version covered before the Express read completes. If Firestore delivers a missed version just as connectivity returns and Express is still unavailable, the read can fail. The next authoritative snapshot carrying the same version is ignored, and the current `ReadView.vue` offers no retry for detail GET failures. An active view can miss the change until a later mutation or navigation. | Describe how a failed background read stays eligible for a bounded or event-driven retry of the affected view. Keep snapshot and write acknowledgement deduplication, and avoid polling, retry loops, and retries of obsolete requests. Verify an advance followed by a failed GET, then recovery with the same counter and no intervening mutation. R3, R7, TEST-1. |
-| C2 | Files, Steps 2–3, increment budget | Step 2 makes local and remote invalidation resource-specific. The existing successful-write scenario in `DashboardView.test.js` expects one write and three GETs. Its update is assigned to Step 3, so Step 2 as listed fails the required full regression run. Step 2 also enables remote refresh while `useRead.js` still publishes loading for every revision. In `CatalogFormView.vue` this clears the draft when the stored fields match the baseline, unmounting a relationship picker and losing an in-progress search even when the editor stays on the same route. | Put each changed regression assertion and the necessary offline listener stubs in the increment that first changes its behavior. Sequence consumer safeguards before or with activation of live revisions. Give every increment its own check through an existing entry point and keep it buildable and regression-clean. Recount production files and changed lines after the split. R4, R5, TEST-1, and the `AGENTS.md` increment limits. |
-| C3 | Step 3.2–3.3, T4 | A retained pristine editor could become writable with its old baseline once an earlier write finishes and the replacement GET is still pending. The existing reopened-edit case in `CatalogForms.test.js` verifies that the editor cannot submit during that gap. Also, the unavailable-option branch in `RelationshipPicker.vue` only renders when there are available labels. When the last parent is deleted, it switches to the empty branch and hides the invalid selection. | Specify how the editor stays mounted, keeps its draft, and retains the existing save guard until the post-write refresh settles. Cover a deleted last available parent as well as a deleted choice among remaining options. Keep selected IDs and search text and give clear unavailable-choice feedback. Update the file inventory for any picker changes and place the tests alongside the behavior. R3, R5, TEST-1. |
+None. All round 1 findings are resolved in the revised plan.
+
+| ID | Resolution and evidence |
+| --- | --- |
+| C1 | Steps 2.3 and 3.6 separate dispatch from read completion. Each reader gets one cancellable retry and explicit recovery after exhaustion. T3 checks a failed GET followed by an equal snapshot and acknowledgement. T4 covers cancellation and manual recovery, including the detail path where ReadView currently restricts Retry to lists. |
+| C2 | Step 2 changes the Dashboard test that currently counts four calls and aborts the pending Events read after an Artist write. It now requires two calls and keeps that read until the Event write. Both composables and mounted consumers change together. Step 3 installs offline App stubs when subscription begins. |
+| C3 | Step 2 guards the fieldset and save handler against an unresolved revision after pending clears. T4 extends the reopened-edit and PATCH baseline cases. The picker change covers the existing empty-label branch that hides unavailable selections, with tests for search, dirty inputs and both empty and nonempty choices. |
 
 ## Suggestions
 
-- Assert distinct acknowledged versions within each collection in T1. Different collections may legitimately return the same counter value.
-- In T5, settle the reader's initial snapshot and GET before the separate administrator mutates the record. Check the subsequent Express GET and DOM change without navigation. The same mounted test file is also called by `seed browse`, whose child process has no Admin mutation fixture.
+- In T5, associate the baseline assertion with the current App mount. ReadIntegration unmounts an earlier app and creates a second Pinia instance before exercising the catalog.
 
 ## Decision
 
-Changes requested. Revise the plan before development. Git writes remain with the student.
+Approved for development. The student performs the critique commit. Implementation and test results remain to be verified in their respective phases.
 
-Next: task-planning
+Next: task-development

@@ -1,5 +1,7 @@
 # Technical debt
 
+Task 13 recorded no deferred fixes. Its [operating limits](../work/done/realtime-updates/tech-debt.md#operational-limits) cover the shared versions document, full collection reads and retry behavior.
+
 ## Open
 
 - `TD-infinite-scroll-2` — Artist and Ticket lists keep loaded rows in memory. Ticket pages can also read related events and artists. Dashboard and relationship selectors still read complete collections. Measure these costs as the catalog grows. See the [pagination limits](../work/done/infinite-scroll/tech-debt.md#operational-limits).

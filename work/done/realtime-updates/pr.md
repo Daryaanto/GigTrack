@@ -4,7 +4,7 @@ artifact: pr
 branch: realtime-updates
 base: main
 updated_commit: none
-pr: not created
+pr: https://github.com/Daryaanto/GigTrack/pull/17
 ---
 
 # feat(realtime-updates): refresh the catalog across signed-in sessions

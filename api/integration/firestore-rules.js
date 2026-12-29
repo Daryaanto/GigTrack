@@ -4,7 +4,7 @@ import test from 'node:test'
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing'
 import {
   collection, deleteDoc, doc, getDocFromServer, getDocsFromServer, setDoc, updateDoc,
-  connectFirestoreEmulator, getFirestore, terminate
+  connectFirestoreEmulator, getFirestore, onSnapshot, terminate
 } from 'firebase/firestore'
 import { requireEmulator } from '../src/firestore.js'
 import { closeServerFirebase, serverFirestore } from '../src/firebase-admin.js'
@@ -48,7 +48,54 @@ async function checkCollection(t, environment, path, realClients) {
   }
 }
 
-test('direct Firestore access is denied', async t => {
+async function listenOnce(ref) {
+  let stop
+  try {
+    return await new Promise((resolve, reject) => {
+      stop = onSnapshot(ref, { includeMetadataChanges: true }, snapshot => {
+        if (!snapshot.metadata.fromCache) resolve(snapshot)
+      }, reject)
+    })
+  } finally {
+    stop?.()
+  }
+}
+
+async function checkMetadata(t, environment, realClients) {
+  const path = 'catalog_metadata/versions'
+  const data = { artistsVersion: 1, eventsVersion: 0, ticketsVersion: 0 }
+  const clients = [
+    ['anonymous', environment.unauthenticatedContext()],
+    ['signed in', environment.authenticatedContext('test-user')],
+    ...realClients
+  ].map(([identity, client]) => [identity, doc(client.firestore(), path)])
+  await environment.withSecurityRulesDisabled(async context => {
+    const ref = doc(context.firestore(), path)
+    assert.equal((await getDocFromServer(ref)).exists(), false)
+    try {
+      for (const expected of [undefined, data]) {
+        if (expected) await setDoc(ref, data)
+        for (const [identity, versions] of clients) {
+          await t.test(`${identity} metadata access when ${expected ? 'present' : 'absent'}`, async () => {
+            for (const read of [getDocFromServer, listenOnce]) {
+              if (identity === 'anonymous') await denied(() => read(versions))
+              else assert.deepEqual((await read(versions)).data(), expected)
+            }
+            await denied(() => setDoc(versions, data))
+            if (expected) {
+              await denied(() => updateDoc(versions, { artistsVersion: 2 }))
+              await denied(() => deleteDoc(versions))
+            }
+          })
+        }
+      }
+    } finally {
+      await deleteDoc(ref)
+    }
+  })
+}
+
+test('only authenticated reads of catalog versions are allowed', async t => {
   const watchdog = setTimeout(() => {
     console.error('Local Firestore rules test timed out')
     process.exit(1)
@@ -58,7 +105,8 @@ test('direct Firestore access is denied', async t => {
     const environment = await initializeTestEnvironment({ projectId, firestore: { host, port } })
     try {
       const run = async clients => {
-        for (const path of ['checks', 'checks/parent/children']) {
+        await checkMetadata(t, environment, clients)
+        for (const path of ['checks', 'checks/parent/children', 'catalog_metadata', 'artists', 'events', 'tickets']) {
           await checkCollection(t, environment, path, clients)
         }
       }

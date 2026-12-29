@@ -20,7 +20,7 @@ test('bounded persisted artist and ticket queries survive deleted anchors', asyn
     assert.ok((await db.collection(collection).limit(1).get()).empty)
   }
   async function create(collection, fields) {
-    const row = await writeRecord(collection, 'POST', undefined, fields)
+    const { record: row } = await writeRecord(collection, 'POST', undefined, fields)
     owned.push(db.collection(collection).doc(row.id))
     return row
   }

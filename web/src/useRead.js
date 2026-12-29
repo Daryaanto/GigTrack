@@ -2,21 +2,48 @@ import { shallowRef, watch } from 'vue'
 import { useAuthStore } from './stores/auth.js'
 import { useCatalogStore } from './stores/catalog.js'
 
-export function useRead(props, retry = () => 0) {
+export function watchRead(props, retry, start) {
   const auth = useAuthStore()
   const catalog = useCatalogStore()
-  const state = shallowRef()
   watch([
-    () => props.resource, () => props.id, () => auth.generation, () => catalog.revision, retry
-  ], async ([resource, id, generation, revision], _, onCleanup) => {
+    () => props.resource, () => props.id, () => auth.generation, () => catalog.revision[props.resource], retry
+  ], ([resource, id, generation, revision], previous, onCleanup) => {
     const controller = new AbortController()
-    onCleanup(() => controller.abort())
-    state.value = { kind: 'loading' }
-    const result = await catalog.load(resource, id, controller.signal)
-      .catch(() => ({ kind: 'error' }))
-    if (controller.signal.aborted || generation !== auth.generation ||
-        revision !== catalog.revision || result.kind === 'cancelled') return
-    state.value = result.kind === 'forbidden' ? { kind: 'error' } : result
+    const { signal } = controller
+    const refresh = previous[0] === resource && previous[1] === id &&
+      previous[2] === generation && previous[3] !== revision
+    const stale = () => signal.aborted || generation !== auth.generation ||
+      revision !== catalog.revision[resource] || resource !== props.resource || id !== props.id
+    let timer
+    onCleanup(() => {
+      clearTimeout(timer)
+      controller.abort()
+    })
+
+    // Each mounted reader owns one delayed retry for its replacement read.
+    async function read(load, publish, canRetry = refresh) {
+      if (stale()) return
+      const result = await load().catch(() => ({ kind: 'error' }))
+      if (stale() || result.kind === 'cancelled') return
+      if (canRetry && result.kind === 'error') {
+        timer = setTimeout(() => read(load, publish, false), 1000)
+      } else {
+        publish(result.kind === 'forbidden' ? { kind: 'error' } : result)
+      }
+    }
+    start({ resource, id, revision, refresh, signal, read, stale })
   }, { immediate: true })
+}
+
+export function useRead(props, retry = () => 0) {
+  const catalog = useCatalogStore()
+  const state = shallowRef()
+  watchRead(props, retry, ({ resource, id, revision, refresh, signal, read }) => {
+    state.value = refresh && ['list', 'detail'].includes(state.value?.kind)
+      ? { ...state.value, refreshing: true } : { kind: 'loading' }
+    read(() => catalog.load(resource, id, signal), result => {
+      state.value = { ...result, revision }
+    })
+  })
   return state
 }

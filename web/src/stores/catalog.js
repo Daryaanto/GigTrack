@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
 import { apiGet, apiWrite, catalogPage } from '../api.js'
 import { validId, validRecord } from '../catalogRecords.js'
 import { useAuthStore } from './auth.js'
@@ -7,7 +7,7 @@ import { defaultEventSortCriteria, validEventSort } from '../eventSort.js'
 
 export const useCatalogStore = defineStore('catalog', () => {
   const auth = useAuthStore()
-  const revision = ref(0)
+  const revision = reactive({ artists: 0, events: 0, tickets: 0 })
   const sortCriteria = shallowRef(defaultEventSortCriteria)
   const eventSort = computed(() => sortCriteria.value)
   const pending = ref(false)
@@ -24,8 +24,10 @@ export const useCatalogStore = defineStore('catalog', () => {
     sortCriteria.value = defaultEventSortCriteria
   }
 
-  function invalidate() {
-    revision.value++
+  function invalidate(resource) {
+    if (resource === undefined) {
+      for (const key of Object.keys(revision)) revision[key]++
+    } else if (Object.hasOwn(revision, resource)) revision[resource]++
   }
 
   function reset() {
@@ -51,9 +53,9 @@ export const useCatalogStore = defineStore('catalog', () => {
 
   async function load(resource, id, signal) {
     if (id !== undefined && !validId(id)) return { kind: 'error' }
-    const version = revision.value
+    const version = revision[resource]
     const result = await apiGet(auth, resource, { id, signal })
-    if (signal?.aborted || version !== revision.value) return { kind: 'cancelled' }
+    if (signal?.aborted || version !== revision[resource]) return { kind: 'cancelled' }
     if (['missing', 'session', 'forbidden', 'cancelled'].includes(result.kind)) return result
     if (result.kind !== 'success') return { kind: 'error' }
     const { data } = result
@@ -68,9 +70,9 @@ export const useCatalogStore = defineStore('catalog', () => {
   }
 
   async function loadPage(resource, cursor, signal) {
-    const version = revision.value
+    const version = revision[resource]
     const result = await catalogPage(auth, resource, cursor, signal)
-    if (signal.aborted || version !== revision.value) return { kind: 'cancelled' }
+    if (signal.aborted || version !== revision[resource]) return { kind: 'cancelled' }
     if (result.kind !== 'success') return result
     const { items, pagination } = result.data ?? {}
     if (!Array.isArray(items) || items.length > 20 || !items.every(row => validRecord(resource, row)) ||
@@ -90,7 +92,7 @@ export const useCatalogStore = defineStore('catalog', () => {
     try {
       const result = await apiWrite(auth, resource, { ...options, signal: owner.signal })
       if (operation !== owner) return { kind: 'cancelled' }
-      if (result.kind === 'success') invalidate()
+      if (result.kind === 'success') invalidate(resource)
       return result
     } finally {
       if (operation === owner) {

@@ -5,8 +5,11 @@ import RelationshipPicker from './RelationshipPicker.vue'
 const props = defineProps({ draft: Object, options: Object, errors: Object })
 const emit = defineEmits(['retry', 'touch'])
 const reset = ref(false)
+const pickerKey = ref(0)
 
 function changeType(event) {
+  // Only an explicit switch of selection mode should clear the user's search.
+  pickerKey.value++
   const draft = props.draft
   draft.type = event.target.value
   reset.value = draft.type === 'concert' && draft.artistIds.length > 1
@@ -37,6 +40,6 @@ function changeType(event) {
   <p v-if="errors.date" id="date-error" class="field-error">{{ errors.date }}</p>
   <p v-if="reset && !draft.artistIds.length" role="status">Festival lineup cleared. Choose the concert artist.</p>
   <RelationshipPicker :error="errors.artistIds" @touch="emit('touch', 'artistIds')"
-    :key="draft.type" v-model="draft.artistIds" :options="options"
+    :key="pickerKey" v-model="draft.artistIds" :options="options"
     :multiple="draft.type === 'festival'" @retry="$emit('retry')" />
 </template>

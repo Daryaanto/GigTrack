@@ -141,7 +141,7 @@ test('T3 loading is distinct from confirmed zeros, all past and both theme state
     localStorage.removeItem('gigtrack-theme')
   })
   expect(host.firstElementChild.dataset.theme).toBe('dark')
-  host.querySelector('button').click()
+  host.querySelector('header .theme').click()
   await nextTick()
   expect(host.firstElementChild.dataset.theme).toBe('light')
   data.events = [old]

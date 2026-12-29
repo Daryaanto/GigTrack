@@ -72,7 +72,7 @@ async function mountApp(initialPath) {
   }
 
   const store = useThemeStore(pinia)
-  const button = host.querySelector('button')
+  const button = host.querySelector('header .theme')
 
   function expectTheme(theme, label) {
     expect(store.theme).toBe(theme)
@@ -84,6 +84,36 @@ async function mountApp(initialPath) {
 
   return { host, clickLink, expectPage, store, button, expectTheme, unmount }
 }
+
+test('menu dismissal restores focus and navigation focuses the destination', async () => {
+  const { host, clickLink } = await mountApp('/')
+  document.body.append(host)
+  onTestFinished(() => host.remove())
+  const trigger = host.querySelector('[aria-controls="primary"]')
+  const nav = host.querySelector('#primary')
+  const about = nav.querySelector('a[href="/about"]')
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  trigger.click()
+  await nextTick()
+  expect(nav.classList.contains('expanded')).toBe(true)
+  expect(trigger.getAttribute('aria-expanded')).toBe('true')
+  about.focus()
+  about.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await nextTick()
+  expect(document.activeElement).toBe(trigger)
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  trigger.click()
+  await clickLink('About')
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(host.querySelector('main'))
+  trigger.click()
+  await nextTick()
+  about.focus()
+  about.click()
+  await nextTick()
+  expect(document.activeElement).toBe(host.querySelector('main'))
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+})
 
 test('shows the GigTrack heading and description', async () => {
   const { host, expectPage } = await mountApp('/')

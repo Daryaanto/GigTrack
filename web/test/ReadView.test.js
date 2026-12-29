@@ -228,7 +228,7 @@ test.each([false, true])('T6 accessible event ordering without extra requests, a
     localStorage.removeItem('gigtrack-theme')
   })
   expect(main.parentElement.dataset.theme).toBe('dark')
-  main.parentElement.querySelector('button').click()
+  main.parentElement.querySelector('header .theme').click()
   await nextTick()
   expect(main.parentElement.dataset.theme).toBe('light')
   for (const key of ['date-desc', 'name-asc', 'type-desc', 'venue-desc']) {

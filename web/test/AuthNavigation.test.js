@@ -169,6 +169,38 @@ function navigation() {
   return { router, auth, host, mount, unmount }
 }
 
+test('account disclosure restores focus and closes on identity changes', async () => {
+  const client = { currentUser: { uid: 'one', email: 'one@example.test' } }
+  sdk.browserAuth.mockReturnValue(client)
+  const { router, mount, host, auth } = navigation()
+  await router.push('/')
+  document.body.append(host)
+  onTestFinished(() => host.remove())
+  mount()
+  await auth.initialize()
+  await nextTick()
+  const trigger = host.querySelector('[aria-controls="account"]')
+  const panel = host.querySelector('#account')
+  trigger.click()
+  await nextTick()
+  expect(trigger.getAttribute('aria-expanded')).toBe('true')
+  expect(panel.style.display).not.toBe('none')
+  const logout = panel.querySelector('.logout')
+  logout.focus()
+  logout.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await nextTick()
+  expect(document.activeElement).toBe(trigger)
+  expect(panel.style.display).toBe('none')
+  trigger.click()
+  await nextTick()
+  client.currentUser = { uid: 'two', email: 'two@example.test' }
+  await sdk.onIdTokenChanged.mock.calls[0][1](client.currentUser)
+  await nextTick()
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  expect(panel.textContent).not.toContain('one@example.test')
+  expect(panel.textContent).toContain('two@example.test')
+})
+
 test('T3 app unmount stops live updates even when Pinia survives', async () => {
   sdk.browserAuth.mockReturnValue({ currentUser: { uid: 'one' } })
   const { router, mount, unmount } = navigation()
@@ -211,7 +243,7 @@ test('T3 one listener per signed-in identity survives navigation and claims, the
   expect(second).toHaveBeenCalledOnce()
   expect(host.textContent).toContain('Live updates unavailable')
   expect(host.textContent).not.toContain('private')
-  host.querySelector('.account [role=status] button').click()
+  host.querySelector('.feedback [role=status] button').click()
   expect(sdk.subscribeCatalog).toHaveBeenCalledTimes(3)
   await identify(null)
   expect(sdk.subscribeCatalog.mock.results[2].value).toHaveBeenCalledOnce()
@@ -243,6 +275,8 @@ test('admin draft survives only a same-account authorized claim refresh', async 
   const { router, mount, host } = navigation()
   await router.push('/artists/actions/new')
   mount()
+  expect(host.querySelector('nav a.section').getAttribute('href')).toBe('/artists')
+  expect(document.title).toBe('Add artist | GigTrack')
   const field = () => host.querySelector('input[name=name]')
   field().value = 'Draft'
   field().dispatchEvent(new Event('input'))
@@ -286,7 +320,11 @@ test('direct guest entry returns to the exact protected URL and sign-out removes
     client.currentUser = null
     await observe(null)
   })
-  host.querySelector('.account button').click()
+  host.querySelector('[aria-controls="account"]').click()
+  await nextTick()
+  expect(host.querySelector('.account').textContent).toContain('Regular user')
+  expect(host.querySelector('.account a')).toBeNull()
+  host.querySelector('.account .logout').click()
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
   expect(host.querySelector('.account')).toBeNull()
   expect(host.querySelector('main h1').textContent).toBe('Login')
@@ -323,6 +361,8 @@ test('admin guard waits for restored claims and mounted access ends on role loss
   await entry
   mount()
   expect(host.querySelector('nav a[href="/admin"]')).toBeTruthy()
+  expect(host.querySelector('.account a[href="/admin"]')).toBeTruthy()
+  expect(host.querySelector('.account').textContent).toContain('Administrator')
   await vi.waitFor(() => expect(host.textContent).toContain('The server confirmed'))
   expect(request).toHaveBeenCalledWith('/api/auth/admin', expect.objectContaining({
     headers: { Authorization: 'Bearer admin-token' }, redirect: 'error'
@@ -333,6 +373,8 @@ test('admin guard waits for restored claims and mounted access ends on role loss
   await nextTick()
   expect(host.textContent).not.toContain('The server confirmed')
   expect(host.querySelector('nav a[href="/admin"]')).toBeNull()
+  expect(host.querySelector('.account a')).toBeNull()
+  expect(host.querySelector('.account').textContent).toContain('Checking role')
   refresh.resolve({ claims: {} })
   await update
   await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/access-denied'))

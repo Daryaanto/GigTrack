@@ -88,6 +88,11 @@ async function mountApp(initialPath) {
 test('shows the GigTrack heading and description', async () => {
   const { host, expectPage } = await mountApp('/')
   expectPage('/', 'GigTrack', 'Home')
+  expect(document.title).toBe('Home | GigTrack')
+  expect(host.querySelector('a').getAttribute('href')).toBe('#main')
+  expect(host.querySelector('main#main').getAttribute('tabindex')).toBe('-1')
+  expect(host.querySelector('footer a[href="/"] img').getAttribute('src')).toBe('/gigtrack.svg')
+  expect(host.querySelector('footer a[href="/about"]')).toBeTruthy()
   expect(host.querySelector('p').textContent).toBe('Track concerts, festivals, artists and tickets.')
 })
 
@@ -95,8 +100,23 @@ test('links navigate to About and back to Home', async () => {
   const { clickLink, expectPage } = await mountApp('/')
   await clickLink('About')
   expectPage('/about', 'About GigTrack', 'About')
+  expect(document.title).toBe('About | GigTrack')
   await clickLink('Home')
   expectPage('/', 'GigTrack', 'Home')
+  expect(document.title).toBe('Home | GigTrack')
+})
+
+test.each([
+  ['/missing?private=example', 'Page not found'],
+  ['/access-denied', 'Access denied'],
+])('provides branded recovery at %s', async (path, title) => {
+  const { host } = await mountApp(path)
+  expect(document.title).toBe(title + ' | GigTrack')
+  expect(host.querySelector('main h1').textContent).toBe(title)
+  expect(host.querySelector('main img').alt).toBe('')
+  const link = host.querySelector('main a[href="/"]')
+  expect(link.textContent.trim()).toBe('Return home')
+  expect(link.querySelector('svg').getAttribute('aria-hidden')).toBe('true')
 })
 
 test.each([

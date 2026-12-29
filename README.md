@@ -1,6 +1,6 @@
 # GigTrack
 
-Register with email and password to browse the shared catalog. Follow a ticket to its event and an event to its artists. Regular accounts have read-only access. Administrators can verify their role at `/admin` and [manage the catalog in GigTrack](#manage-the-catalog-in-gigtrack). Express authorizes every write. Firestore rules deny direct client access. **Use synthetic data only.**
+Register with email and password to browse the shared catalog. Follow a ticket to its event and an event to its artists. Regular accounts have read-only access. Administrators can verify their role at `/admin` and [manage the catalog in GigTrack](#manage-the-catalog-in-gigtrack). Express authorizes every write. Signed-in sessions receive [real-time catalog updates](#real-time-catalog-updates). **Use synthetic data only.**
 
 ## Run the web client locally
 
@@ -82,6 +82,12 @@ While signed in, select **Artists**, **Events** or **Tickets**. A fresh emulator
 Send exactly one `Authorization: Bearer <Firebase ID token>` header on all six reads and on `GET /api/auth/admin`. Missing or invalid credentials return 401 (`Unauthorized`) with a Bearer challenge. Verification service failures return 503 (`Authentication unavailable`). Both signed-in roles see the same catalog, including seeded records.
 
 Append `/:id` to a collection path for details, encoding the document ID once as a URL segment. All scalar fields except price are strings. A bare collection GET returns a JSON array (possibly `[]`). A detail GET returns one object. Both return HTTP 200 on success. The API takes `id` from the document path.
+
+### Real-time catalog updates
+
+Changes saved through GigTrack appear in other signed-in sessions. The browser listens to `catalog_metadata/versions` and reloads the affected collection through Express. Artist and Ticket lists restart at page one after a matching change. Event sort selections and unsaved form edits are preserved. Direct console edits and seed writes bypass live notifications.
+
+The local Firestore emulator loads the repository rules. For cloud verification, publish the tested rules in the matching Firebase project before testing with separate Admin and User sessions. The first successful catalog mutation creates the versions document. See the [verification steps](work/done/realtime-updates/test-report.md#student-verification).
 
 ### Browsing Artists and Tickets
 
@@ -219,7 +225,7 @@ Use the [complete test commands](work/done/infinite-scroll/pr.md#how-to-test) fo
 
 ## Cloud configuration
 
-Cloud operations require explicit student authorization, including console, IAM, billing, deployment and smoke checks. For an approved project, prefer Spark where supported, enable Email/Password, check authorized domains and use HTTPS. Create production-mode Firestore in the student-selected location with deny-all client rules.
+Cloud operations require explicit student authorization, including console, IAM, billing, deployment and smoke checks. For an approved project, prefer Spark where supported, enable Email/Password, check authorized domains and use HTTPS. Create production-mode Firestore in the student-selected location and use the repository's `firestore.rules`, which grants only authenticated reads of the versions document.
 
 Remove emulator variables and project aliases. Set `FIREBASE_MODE` and `VITE_FIREBASE_MODE` to `cloud` and both `FIREBASE_PROJECT_ID` and `VITE_FIREBASE_PROJECT_ID` to the same real project ID. Match `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_APP_ID` and `VITE_FIREBASE_AUTH_DOMAIN` (`<project-id>.firebaseapp.com`) to that project's web app. Vite embeds these public values in the bundle. Keep Application Default Credentials on the backend outside source control. Cloud role changes require separate approval of the project, UID and operation and matching `--project` and `--confirm-cloud` values.
 

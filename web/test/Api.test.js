@@ -14,6 +14,21 @@ afterEach(() => vi.unstubAllGlobals())
 const create = { method: 'POST', body: { name: 'Live' } }
 const remove = { method: 'DELETE', id: 'a %2F#' }
 
+test('T3 only positive safe decimal counters acknowledge successful writes, including 204', async () => {
+  for (const header of ['0', '01', '-1', '1e2', '1.2', '9007199254740992', '7']) {
+    const headers = { 'Catalog-Version': header }
+    request.mockResolvedValueOnce(new Response(null, { status: 204, headers }))
+      .mockResolvedValueOnce(Response.json({ id: 'a', ...create.body }, { status: 201, headers }))
+    for (const options of [remove, create]) {
+      const result = await apiWrite(auth, 'artists', options)
+      expect(result.kind).toBe('success')
+      expect(result.version).toBe(header === '7' ? 7 : undefined)
+    }
+  }
+  request.mockResolvedValueOnce(new Response(null, { status: 409, headers: { 'Catalog-Version': '8' } }))
+  expect(await apiWrite(auth, 'artists', remove)).toEqual({ kind: 'conflict' })
+})
+
 test.each([
   ['artists', create.body],
   ['events', { name: 'Live', venue: 'Hall', date: '2026-01-01', type: 'concert', artistIds: ['a'] }],
@@ -170,6 +185,7 @@ test('only fixed same-origin destinations receive the current token and abort si
   paths.push('/api/auth/admin')
   expect(auth.token).toHaveBeenCalledTimes(7)
   expect(request.mock.calls).toEqual(paths.map(path => [path, {
+    ...(path === '/api/auth/admin' ? {} : { cache: 'no-store' }),
     signal, mode: 'same-origin', redirect: 'error',
     headers: { Authorization: path === '/api/auth/admin' ? 'Bearer new-token' : 'Bearer first-token' }
   }]))

@@ -1,4 +1,7 @@
 # Known issues
+
+- `KI-realtime-updates-1` (Windows tooling) — npm 10 failed clean installs with `ERR_INVALID_ARG_TYPE`. Both installs succeeded with Node 22.18.0 and npm 8.19.4. Existing dependency deprecation warnings remain. See the [test report](../work/done/realtime-updates/test-report.md#failures-and-known-issues).
+- `KI-realtime-updates-2` (coverage limitation) — Browser testing used desktop Chromium and local emulators. Cloud IAM, production latency and other browsers remain unverified. See the [browser results](../work/done/realtime-updates/test-report.md#exploratory-checks).
 Browser checks verified empty lists, missing details and loading and error states through both Vite proxies. Mounted Vue tests followed links between temporary records through Express and the emulator. Cloud IAM remains unverified.
 
 ## Open

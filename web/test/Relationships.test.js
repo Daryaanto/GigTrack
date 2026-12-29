@@ -5,7 +5,15 @@ import { expect, onTestFinished, test, vi } from 'vitest'
 import App from '../src/App.vue'
 import { createAppRouter } from '../src/router.js'
 import { useAuthStore } from '../src/stores/auth.js'
+import { useCatalogStore } from '../src/stores/catalog.js'
 import { submission } from '../src/catalogForm.js'
+
+vi.mock('../src/firebase-catalog.js', () => ({
+  subscribeCatalog(receive) {
+    receive({ artists: 0, events: 0, tickets: 0 })
+    return () => {}
+  }
+}))
 
 const artists = Array.from({ length: 100 }, (_, i) => ({
   id: 'artist-' + i, name: i < 2 ? 'Twins' : 'Artist ' + i
@@ -59,8 +67,70 @@ async function mount({ record, resource = 'events', lookup } = {}) {
     await nextTick()
   }
   const button = text => [...host.querySelectorAll('main button')].find(item => item.textContent === text)
-  return { find, set, writes, button, router, host }
+  return { find, set, writes, button, router, host, catalog: useCatalogStore(pinia) }
 }
+
+test('T4 refresh keeps search, updates pristine edits and exposes unavailable artists even when empty', async () => {
+  const record = { ...concert }
+  const lookup = vi.fn(async () => Response.json(artists.slice(0, 4)))
+  const { catalog, find, set, button, writes } = await mount({ record, lookup })
+  await vi.waitFor(() => expect(find('#relationship-search')).toBeTruthy())
+  await set('#relationship-search', 'Artist 3')
+  const search = find('#relationship-search')
+  record.name = 'Renamed'
+  record.type = 'festival'
+  record.artistIds = ['artist-2', 'artist-1']
+  catalog.invalidate('events')
+  await vi.waitFor(() => expect(find('#catalog-name').value).toBe('Renamed'))
+  expect(find('#relationship-search')).toBe(search)
+  expect(search.value).toBe('Artist 3')
+  expect(lookup).toHaveBeenCalledOnce()
+  await set('#catalog-name', 'Draft')
+  for (const rows of [[artists[3]], []]) {
+    lookup.mockResolvedValueOnce(Response.json(rows))
+    catalog.invalidate('artists')
+    await vi.waitFor(() => expect(find('li').textContent).toContain('Unavailable artist'))
+    await vi.waitFor(() => expect(find('#relationship').options.length).toBe(rows.length + 1))
+    expect(find('#catalog-name').value).toBe('Draft')
+    expect(search.value).toBe('Artist 3')
+    button('Save').click()
+    await nextTick()
+    expect(writes).not.toHaveBeenCalled()
+  }
+  expect(find('form').textContent).toContain('No artists available')
+  button('Remove').click()
+  await nextTick()
+  button('Remove').click()
+  await nextTick()
+  expect(find('li')).toBeNull()
+  button('Retry').click()
+  await vi.waitFor(() => expect(find('#relationship').options.length).toBe(2))
+  await set('#relationship', 'artist-3')
+  button('Add artist').click()
+  await nextTick()
+  expect(find('li').textContent).toContain('Artist 3')
+})
+
+test('T4 an incomplete native input protects the baseline and a deleted last event stays visible', async () => {
+  const record = { ...ticket }
+  const lookup = vi.fn(async () => Response.json([events[2]]))
+  const { catalog, find, set, button, writes } = await mount({ resource: 'tickets', record, lookup })
+  await vi.waitFor(() => expect(find('#relationship')?.value).toBe(ticket.eventId))
+  const price = find('#ticket-price')
+  Object.defineProperty(price, 'validity', { configurable: true, value: { badInput: true } })
+  await set('#ticket-price', String(ticket.price))
+  record.price = 99
+  catalog.invalidate('tickets')
+  await nextTick()
+  await vi.waitFor(() => expect(find('fieldset').disabled).toBe(false))
+  expect(price.value).toBe(String(ticket.price))
+  lookup.mockResolvedValueOnce(Response.json([]))
+  catalog.invalidate('events')
+  await vi.waitFor(() => expect(find('form').textContent).toContain('Unavailable event'))
+  expect(find('#relationship').value).toBe(ticket.eventId)
+  expect(button('Save').disabled).toBe(true)
+  expect(writes).not.toHaveBeenCalled()
+})
 
 test('create a ticket by venue search and send a numeric price once', async () => {
   const { find, set, button, writes, router } = await mount({ resource: 'tickets' })

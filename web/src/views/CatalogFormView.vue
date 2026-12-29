@@ -53,15 +53,14 @@ watch(draft, () => {
   if (failureKind.value === 'invalid') clearError()
 }, { deep: true, flush: 'sync' })
 const state = editing ? useRead(props, retry) : null
+const unresolved = computed(() => editing &&
+  (state.value.kind !== 'detail' || state.value.revision !== catalog.revision[resource]))
+const locked = computed(() => saving.value || catalog.pending || unresolved.value)
 let baseline
 
 if (editing) watch(state, result => {
-  // An earlier write can finish after this editor has loaded its pre-write values.
-  if (result.kind === 'loading' && baseline && JSON.stringify(draft.value) === JSON.stringify(baseline)) {
-    baseline = undefined
-    draft.value = null
-  }
-  if (!baseline && result.kind === 'detail') {
+  if (result.kind !== 'detail' || unresolved.value || saving.value || Object.values(badInput.value).some(Boolean)) return
+  if (!baseline || JSON.stringify(draft.value) === JSON.stringify(baseline)) {
     touched.value = {}
     submitted.value = false
     badInput.value = {}
@@ -79,7 +78,7 @@ function cancel() {
 }
 
 async function save() {
-  if (saving.value || catalog.pending || !draft.value || failureKind.value === 'missing') return
+  if (locked.value || !draft.value || failureKind.value === 'missing') return
   submitted.value = true
   noChanges.value = false
   if (Object.keys(errors.value).length) {
@@ -109,7 +108,7 @@ async function save() {
       <p role="status">{{ confirmed }}</p>
       <RouterLink :to="{ name: resource }">Back to {{ title }}s</RouterLink>
     </template>
-    <template v-else-if="!draft || state?.kind === 'missing' || failureKind === 'missing'">
+    <template v-else-if="!draft || failureKind === 'missing'">
       <p v-if="failureKind === 'missing'" role="alert">{{ error }}</p>
       <p v-else-if="state.kind === 'loading'" role="status">Loading {{ title.toLowerCase() }}…</p>
       <p v-else-if="state.kind === 'missing'" role="alert">Record not found.</p>
@@ -123,7 +122,16 @@ async function save() {
       <p v-if="submitted && Object.keys(errors).length" ref="summary" tabindex="-1" role="alert">
         Check the highlighted fields. {{ Object.values(errors)[0] }}
       </p>
-      <fieldset :aria-busy="saving || catalog.pending" :disabled="saving || catalog.pending">
+      <template v-if="unresolved">
+        <p v-if="state.kind === 'missing'" role="alert">Record not found. Your draft is read-only.</p>
+        <p v-else-if="state.refreshing || state.kind === 'loading'" role="status">Refreshing record…</p>
+        <template v-else>
+          <p role="alert">{{ state.kind === 'session' ? 'Sign out and sign in again.' : 'Could not load record.' }}</p>
+          <button type="button" @click="retry++">Retry</button>
+        </template>
+        <RouterLink :to="{ name: resource }">Back to {{ title }}s</RouterLink>
+      </template>
+      <fieldset :aria-busy="locked" :disabled="locked">
         <TicketFields v-if="resource === 'tickets'" :draft="draft" :options="options"
             :errors="errors" @touch="touch" @retry="refresh++" />
         <template v-else>

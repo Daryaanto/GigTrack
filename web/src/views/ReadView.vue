@@ -63,7 +63,7 @@ async function remove(id) {
       ? 'An event still references this artist. Update the event before deleting the artist.'
       : 'A ticket still references this event. Reassign or delete the ticket first.'
   }
-  if (failure === 'missing') catalog.invalidate()
+  if (failure === 'missing') catalog.invalidate(resource)
 }
 </script>
 
@@ -79,6 +79,7 @@ async function remove(id) {
       <RouterLink :to="{ name: resource }">Back to {{ titles[resource] }}</RouterLink>
     </template>
     <p v-if="canManage && busy && !deletingHere" role="status">Waiting for the previous change to finish...</p>
+    <p v-if="canManage && deletingHere && state.kind !== 'detail'" role="status">Deleting…</p>
     <RouterLink v-if="canManage && !busy && id === undefined" :to="{ name: resource + '-new' }">
       Add {{ titles[resource].slice(0, -1) }}
     </RouterLink>
@@ -93,6 +94,7 @@ async function remove(id) {
       :key="route.fullPath" :resource="resource" :record="record" :pending="deletingHere" :error="error"
       :uncertain="uncertain" @confirm="remove" @clear="clearError" />
     <EventSortControls v-if="resource === 'events' && id === undefined && state.kind === 'list'" />
+    <p v-if="state.refreshing" role="status">Refreshing {{ resource }}…</p>
     <p v-if="state.kind === 'loading'" role="status">Loading…</p>
     <template v-else-if="state.kind === 'missing'">
       <p role="status">Record not found.</p>
@@ -101,7 +103,7 @@ async function remove(id) {
     <p v-else-if="state.kind === 'session'" role="alert">Could not verify your session. Sign out and sign in again.</p>
     <template v-else-if="state.kind === 'error'">
       <p role="alert">Could not load {{ resource }}.</p>
-      <button v-if="id === undefined" type="button" @click="retry">Retry</button>
+      <button type="button" @click="retry">Retry</button>
     </template>
     <template v-else-if="state.kind === 'list'">
       <p v-if="!state.rows.length" role="status">No {{ resource }} yet.</p>

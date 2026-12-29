@@ -41,7 +41,8 @@ export function createWriteRouter(authenticate, write = writeRecord) {
       }
 
       try {
-        const record = await write(collection, req.method, id, req.body)
+        const { record, version } = await write(collection, req.method, id, req.body)
+        res.set('Catalog-Version', String(version))
         if (req.method === 'DELETE') return res.status(204).end()
         return res.status(req.method === 'POST' ? 201 : 200).json(record)
       } catch (error) {

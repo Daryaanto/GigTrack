@@ -8,6 +8,13 @@ import { createAppRouter } from '../src/router.js'
 import { useAuthStore } from '../src/stores/auth.js'
 import { useCatalogStore } from '../src/stores/catalog.js'
 
+vi.mock('../src/firebase-catalog.js', () => ({
+  subscribeCatalog(receive) {
+    receive({ artists: 0, events: 0, tickets: 0 })
+    return () => {}
+  }
+}))
+
 let changeIdentity
 vi.mock('../src/firebase-auth.js', () => ({ browserAuth: () => ({
   currentUser: { uid: 'reader', email: 'reader@example.test' }
@@ -35,6 +42,7 @@ const ticket = { id, eventId: 'live', price: 0 }
 
 let app
 afterEach(() => {
+  vi.useRealTimers()
   app?.unmount()
   app = undefined
   vi.unstubAllGlobals()
@@ -139,17 +147,30 @@ test.each(['artists', 'tickets'])('manual %s loading ignores stale pages after w
   await settle()
   main.querySelector('.pagination button').click()
   await settle()
-  catalog.invalidate()
+  catalog.invalidate('events')
+  await settle()
+  expect(calls).toHaveLength(2)
+  expect(calls[1].signal.aborted).toBe(false)
+  catalog.invalidate(resource)
   await settle()
   expect(calls[1].signal.aborted).toBe(true)
   expect(calls[2].url).toBe(calls[0].url)
   calls[1].resolve(pageResponse([row]))
   await settle()
   expect(main.querySelectorAll('li')).toHaveLength(0)
+  calls[2].resolve(pageResponse([row], 'old'))
+  await settle()
+  main.querySelector('.pagination button').click()
+  await settle()
+  calls[3].resolve(pageResponse([row, { ...row, id: 'fresh' }], 'next'))
+  await settle()
+  expect(main.querySelectorAll('li')).toHaveLength(2)
+  main.querySelector('.pagination button').click()
+  await settle()
   await router.push('/about')
   await settle()
-  expect(calls[2].signal.aborted).toBe(true)
-  calls[2].resolve(pageResponse([row]))
+  expect(calls[4].signal.aborted).toBe(true)
+  calls[4].resolve(pageResponse([row]))
   await settle()
   expect(main.querySelector('.pagination')).toBeNull()
 })
@@ -345,8 +366,11 @@ test('advanced controls apply independent priorities, limit fields, manage focus
   calls.at(-1).resolve(response(rows))
   await settle()
   expect(fields()).toEqual(['type', 'date', 'venue'])
-  catalog.invalidate()
+  const control = field(0)
+  catalog.invalidate('events')
   await settle()
+  expect(field(0)).toBe(control)
+  expect(main.textContent).toContain('Refreshing events')
   calls.at(-1).resolve(response(rows.map(row => row.id === 'd' ? { ...row, date: '2027-01-01' } : row)))
   await settle()
   expect(order()).toEqual(['d', 'c', 'a', 'b', 'e'])
@@ -354,6 +378,54 @@ test('advanced controls apply independent priorities, limit fields, manage focus
   expect(fields()).toEqual(['date'])
   expect(order()).toEqual(['d', 'e', 'a', 'b', 'c'])
   expect(document.activeElement).toBe(button('Reset sorting'))
+})
+
+test('T4 detail refresh retries once, allows manual recovery and settles a remote deletion', async () => {
+  const { calls, main, catalog, button } = await mount('/artists/a')
+  const row = { id: 'a', name: 'Initial' }
+  calls[0].resolve(response(row))
+  await settle()
+  vi.useFakeTimers()
+  catalog.invalidate('artists')
+  await vi.advanceTimersByTimeAsync(0)
+  calls[1].resolve(response(null, 503))
+  await vi.advanceTimersByTimeAsync(999)
+  expect(calls).toHaveLength(2)
+  expect(main.textContent).toContain('Initial')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(calls[2].signal).toBe(calls[1].signal)
+  calls[2].reject(new Error('offline'))
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(calls).toHaveLength(3)
+  button('Retry').click()
+  await vi.advanceTimersByTimeAsync(0)
+  calls[3].resolve(response({ ...row, name: 'Recovered' }))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(main.textContent).toContain('Recovered')
+  catalog.invalidate('artists')
+  await vi.advanceTimersByTimeAsync(0)
+  calls[4].resolve(response(null, 404))
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(calls).toHaveLength(5)
+  expect(main.textContent).toContain('Record not found')
+  expect(main.querySelector('a[href="/artists"]')).toBeTruthy()
+  expect(main.querySelector('dl')).toBeNull()
+})
+
+test.each(['navigation', 'logout', 'newer revision'])('T4 %s cancels a delayed page retry', async cause => {
+  const { calls, router, catalog } = await mount('/artists', false, true)
+  vi.useFakeTimers()
+  catalog.invalidate('artists')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(calls[0].signal.aborted).toBe(true)
+  calls[1].resolve(response(null, 503))
+  await vi.advanceTimersByTimeAsync(500)
+  if (cause === 'navigation') await router.push('/about')
+  else if (cause === 'logout') await changeIdentity(null)
+  else catalog.invalidate('artists')
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(calls[1].signal.aborted).toBe(true)
+  expect(calls).toHaveLength(cause === 'newer revision' ? 3 : 2)
 })
 
 async function openDelete(resource = 'artists', row = artist) {
@@ -416,6 +488,20 @@ test.each([
   expect(main.querySelector('dd').textContent).toBe(id)
   expect(main.textContent).not.toContain('deleted')
   expect(calls).toHaveLength(2)
+})
+
+test('T4 a deletion in progress keeps its feedback when the refreshed detail is already gone', async () => {
+  const { button, calls, main, catalog } = await openDelete()
+  button('Confirm delete').click()
+  await settle()
+  catalog.invalidate('artists')
+  await settle()
+  calls[2].resolve(response(null, 404))
+  await settle()
+  expect(main.textContent).toContain('Deleting')
+  calls[1].resolve({ status: 204, ok: true })
+  await settle()
+  expect(main.textContent).toContain('Artist deleted')
 })
 
 test.each([404, 503])('404 deletion offers a list link even when reread returns %i', async status => {

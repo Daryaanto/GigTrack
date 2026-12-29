@@ -33,7 +33,7 @@ test('T2 transactions preserve catalog references', async t => {
   const ref = (collection, id) => db.collection(collection).doc(id)
   const read = async (collection, id) => (await ref(collection, id).get()).data()
   async function create(collection, fields) {
-    const row = await writeRecord(collection, 'POST', undefined, fields)
+    const { record: row } = await writeRecord(collection, 'POST', undefined, fields)
     const doc = ref(collection, row.id)
     owned.set(doc.path, doc)
     return row.id
@@ -101,7 +101,7 @@ test('T2 transactions preserve catalog references', async t => {
       ])
       assert.equal(deletion.status, 'fulfilled')
       if (update.status === 'rejected') assert.ok(failure(404)(update.reason), update.reason)
-      else assert.deepEqual(update.value, { id, ...ticket(show), price: 25 })
+      else assert.deepEqual(update.value.record, { id, ...ticket(show), price: 25 })
       assert.equal(await read('tickets', id), undefined)
     })
 

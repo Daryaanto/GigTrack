@@ -9,15 +9,21 @@ import App from '../src/App.vue'
 import { createAppRouter } from '../src/router.js'
 
 const sdk = vi.hoisted(() => ({
+  subscribeCatalog: vi.fn(),
   browserAuth: vi.fn(), onIdTokenChanged: vi.fn(), getIdTokenResult: vi.fn(),
   getIdToken: vi.fn(), signInWithEmailAndPassword: vi.fn(),
   createUserWithEmailAndPassword: vi.fn(), signOut: vi.fn()
 }))
 vi.mock('../src/firebase-auth.js', () => ({ browserAuth: sdk.browserAuth }))
 vi.mock('firebase/auth', () => sdk)
+vi.mock('../src/firebase-catalog.js', () => ({ subscribeCatalog: sdk.subscribeCatalog }))
 
 beforeEach(() => {
   vi.resetAllMocks()
+  sdk.subscribeCatalog.mockImplementation(receive => {
+    receive({ artists: 0, events: 0, tickets: 0 })
+    return vi.fn()
+  })
   sdk.browserAuth.mockReturnValue({ currentUser: null })
   sdk.onIdTokenChanged.mockImplementation((client, observe) => {
     queueMicrotask(() => observe(client.currentUser))
@@ -156,8 +162,61 @@ function navigation() {
     app = createApp(App).use(pinia).use(router)
     app.mount(host)
   }
-  return { router, auth, host, mount }
+  function unmount() {
+    app.unmount()
+    app = undefined
+  }
+  return { router, auth, host, mount, unmount }
 }
+
+test('T3 app unmount stops live updates even when Pinia survives', async () => {
+  sdk.browserAuth.mockReturnValue({ currentUser: { uid: 'one' } })
+  const { router, mount, unmount } = navigation()
+  await router.push('/')
+  mount()
+  await vi.waitFor(() => expect(sdk.subscribeCatalog).toHaveBeenCalledOnce())
+  const stop = sdk.subscribeCatalog.mock.results[0].value
+  unmount()
+  expect(stop).toHaveBeenCalledOnce()
+})
+
+test('T3 one listener per signed-in identity survives navigation and claims, then detaches', async () => {
+  const { router, mount, host } = navigation()
+  await router.push('/')
+  mount()
+  expect(sdk.subscribeCatalog).not.toHaveBeenCalled()
+  const [client, observe] = sdk.onIdTokenChanged.mock.calls[0]
+  async function identify(account) {
+    client.currentUser = account
+    await observe(account)
+    await nextTick()
+  }
+  await identify({ uid: 'one' })
+  const first = sdk.subscribeCatalog.mock.results[0].value
+  await router.push('/about')
+  sdk.getIdTokenResult.mockResolvedValueOnce({ claims: { admin: true } })
+  await identify({ uid: 'one' })
+  await identify({ uid: 'one' })
+  expect(sdk.subscribeCatalog).toHaveBeenCalledOnce()
+  expect(first).not.toHaveBeenCalled()
+  await identify({ uid: 'two' })
+  expect(first).toHaveBeenCalledOnce()
+  expect(sdk.subscribeCatalog).toHaveBeenCalledTimes(2)
+  const second = sdk.subscribeCatalog.mock.results[1].value
+  sdk.subscribeCatalog.mock.calls[0][1](new Error('stale'))
+  await nextTick()
+  expect(host.textContent).not.toContain('Live updates unavailable')
+  sdk.subscribeCatalog.mock.calls[1][1](new Error('private'))
+  await nextTick()
+  expect(second).toHaveBeenCalledOnce()
+  expect(host.textContent).toContain('Live updates unavailable')
+  expect(host.textContent).not.toContain('private')
+  host.querySelector('.account [role=status] button').click()
+  expect(sdk.subscribeCatalog).toHaveBeenCalledTimes(3)
+  await identify(null)
+  expect(sdk.subscribeCatalog.mock.results[2].value).toHaveBeenCalledOnce()
+  expect(host.textContent).not.toContain('Live updates unavailable')
+})
 
 test.each(['artists', 'events', 'tickets'].flatMap(resource =>
   ['/' + resource + '/actions/new', '/' + resource + '/new/edit']))(

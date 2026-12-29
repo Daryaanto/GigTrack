@@ -25,13 +25,28 @@ test('T4 authenticated HTTP writes and protected reads', async t => {
     await once(server, 'listening')
     for (const key of keys) assert.ok((await db.collection(key).limit(1).get()).empty)
     const base = 'http://127.0.0.1:' + server.address().port + '/api/'
-    async function request(headers, method, path, status, body) {
+    const metadata = db.doc('catalog_metadata/versions')
+    assert.equal((await metadata.get()).exists, false)
+    owned.set(metadata.path, metadata)
+    let expected
+    async function request(headers, method, path, status, body, acknowledgements) {
       const response = await fetch(base + path, {
         method, redirect: 'error', signal: AbortSignal.timeout(20000),
         headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
       })
       assert.equal(response.status, status, method + ' ' + path + ' returned ' + response.status)
+      const version = response.headers.get('Catalog-Version')
+      if (acknowledgements) {
+        acknowledgements.push(version)
+      } else if (method !== 'GET' && status < 400) {
+        expected ??= { artistsVersion: 0, eventsVersion: 0, ticketsVersion: 0 }
+        const field = path.split('/')[0] + 'Version'
+        assert.equal(version, String(++expected[field]))
+      } else {
+        assert.equal(version, null)
+      }
+      if (method !== 'GET' && !acknowledgements) assert.deepEqual((await metadata.get()).data(), expected)
       if (status === 204) return assert.equal(await response.text(), '')
       const data = await response.json()
       if (status >= 400) {
@@ -49,6 +64,8 @@ test('T4 authenticated HTTP writes and protected reads', async t => {
     validateData(options, seed)
     await withIdentity(false, async ({ headers: user }) => {
       await withIdentity(true, async ({ headers: admin }) => {
+        await request({}, 'POST', 'artists', 401, { name: 'Unauthorized' })
+        await request(admin, 'POST', 'tickets', 400, { eventId: 'missing', price: 12 })
         for (const source of ['seed', 'manual', 'API']) {
           await t.test(source + ' records obey the same access and deletion rules', async () => {
             const ids = {}
@@ -106,6 +123,33 @@ test('T4 authenticated HTTP writes and protected reads', async t => {
             }
           })
         }
+
+        await t.test('T1 concurrent commits acknowledge each collection independently', async () => {
+          const artist = remember('artists', 'second')
+          await artist.create({ name: 'Guest' })
+          const show = remember('events', 'show')
+          await show.create({ name: 'Show', venue: 'Hall', date: '2028-02-29',
+            type: 'concert', artistIds: [sentinel.id] })
+          const artists = []
+          const events = []
+          await Promise.all([
+            request(admin, 'PATCH', artist.path, 200, changes.artists, artists),
+            request(admin, 'PATCH', sentinel.path, 200, changes.artists, artists),
+            request(admin, 'PATCH', show.path, 200, changes.events, events)
+          ])
+          assert.deepEqual(artists.sort(), [String(++expected.artistsVersion), String(++expected.artistsVersion)].sort())
+          assert.deepEqual(events, [String(++expected.eventsVersion)])
+          assert.deepEqual((await metadata.get()).data(), expected)
+        })
+
+        await t.test('T1 malformed or exhausted counters prevent both writes', async () => {
+          for (const artistsVersion of [null, -1, 0.5, '1', Number.MAX_SAFE_INTEGER]) {
+            expected = { artistsVersion }
+            await metadata.set(expected)
+            await request(admin, 'PATCH', sentinel.path, 500, { name: 'Blocked' })
+            assert.deepEqual((await sentinel.get()).data(), changes.artists)
+          }
+        })
       })
     })
   } finally {

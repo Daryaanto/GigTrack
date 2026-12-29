@@ -23,6 +23,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   scope.stop()
   disposePinia(pinia)
   vi.resetAllMocks()
@@ -79,6 +80,29 @@ test('independent readers refetch after a write and reject pre-write replies', a
   expect(apiGet).toHaveBeenCalledTimes(4)
 })
 
+test('T4 independent replacement reads retry once and an explicit retry cancels the timer', async () => {
+  vi.useFakeTimers()
+  const retry = ref(0)
+  apiGet.mockResolvedValue(success([artist]))
+  const [first, second] = scope.run(() => [
+    useRead({ resource: 'artists' }, retry), useRead({ resource: 'artists' })
+  ])
+  await vi.advanceTimersByTimeAsync(0)
+  apiGet.mockResolvedValueOnce({ kind: 'error' }).mockResolvedValueOnce({ kind: 'error' })
+    .mockResolvedValue(success([]))
+  catalog.invalidate('artists')
+  await vi.advanceTimersByTimeAsync(500)
+  expect(first.value.refreshing).toBe(true)
+  expect(second.value.rows).toEqual([artist])
+  retry.value++
+  await vi.advanceTimersByTimeAsync(0)
+  expect(first.value.rows).toEqual([])
+  expect(second.value.refreshing).toBe(true)
+  await vi.advanceTimersByTimeAsync(2500)
+  expect(second.value.rows).toEqual([])
+  expect(apiGet).toHaveBeenCalledTimes(6)
+})
+
 test('retry replaces a failed lookup without invalidating other consumers', async () => {
   const retry = ref(0)
   apiGet.mockRejectedValueOnce(new Error()).mockResolvedValueOnce(success([]))
@@ -86,7 +110,7 @@ test('retry replaces a failed lookup without invalidating other consumers', asyn
   await vi.waitFor(() => expect(options.value.kind).toBe('error'))
   retry.value++
   await vi.waitFor(() => expect(options.value.rows).toEqual([]))
-  expect(catalog.revision).toBe(0)
+  expect(catalog.revision).toEqual({ artists: 0, events: 0, tickets: 0 })
 })
 
 test.each(['logout', 'switch', 'demotion'])('%s cancels obsolete writes without releasing a newer lock', async reason => {
@@ -112,16 +136,16 @@ test.each(['logout', 'switch', 'demotion'])('%s cancels obsolete writes without 
   auth.admin = true
   auth.user = { uid: 'two' }
   await nextTick()
-  const version = catalog.revision
+  const version = catalog.revision.artists
   const second = catalog.create('artists', { name: 'Live' })
   old.resolve({ kind: 'success' })
   expect(await first).toEqual({ kind: 'cancelled' })
   expect(catalog.pending).toBe(true)
-  expect(catalog.revision).toBe(version)
+  expect(catalog.revision.artists).toBe(version)
   current.resolve(success(artist))
   expect(await second).toEqual(success(artist))
   expect(catalog.pending).toBe(false)
-  expect(catalog.revision).toBe(version + 1)
+  expect(catalog.revision.artists).toBe(version + 1)
 })
 
 test('claim refresh keeps a dispatched write alive after navigation', async () => {
@@ -141,7 +165,7 @@ test('claim refresh keeps a dispatched write alive after navigation', async () =
   await nextTick()
   result.resolve(success(artist))
   expect(await write).toEqual(success(artist))
-  expect(catalog.revision).toBe(1)
+  expect(catalog.revision).toEqual({ artists: 1, events: 0, tickets: 0 })
 })
 
 test('failed actions release the lock without publishing success', async () => {
@@ -149,7 +173,7 @@ test('failed actions release the lock without publishing success', async () => {
   expect(await catalog.remove('artists', 'a')).toEqual({ kind: 'conflict' })
   await expect(catalog.update('artists', 'a', {})).rejects.toThrow(TypeError)
   expect(catalog.pending).toBe(false)
-  expect(catalog.revision).toBe(0)
+  expect(catalog.revision).toEqual({ artists: 0, events: 0, tickets: 0 })
 })
 
 test('notices are single-use and discarded on diversion', () => {

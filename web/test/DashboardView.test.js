@@ -8,6 +8,13 @@ import { createAppRouter } from '../src/router.js'
 import { useAuthStore } from '../src/stores/auth.js'
 import { useCatalogStore } from '../src/stores/catalog.js'
 
+vi.mock('../src/firebase-catalog.js', () => ({
+  subscribeCatalog(receive) {
+    receive({ artists: 0, events: 0, tickets: 0 })
+    return () => {}
+  }
+}))
+
 let identify
 vi.mock('../src/firebase-auth.js', () => ({ browserAuth: () => ({}) }))
 vi.mock('firebase/auth', () => ({
@@ -189,14 +196,18 @@ test('T4 successful writes reload complete totals and discard an older revision'
     const count = calls.length
     expect((await write).kind).toBe('success')
     await settle()
-    expect(calls).toHaveLength(count + 4)
+    expect(calls).toHaveLength(count + 2)
+    expect(calls.at(-1).path).toBe(calls[count].path.split('/').slice(0, 3).join('/'))
+    expect(calls.at(-1).method).toBeUndefined()
     expect(text('dd')).toEqual(totals.map(String))
     expect(text('ol a')).toEqual(preview)
   }
-  await check(catalog.create('artists', { name: artist.name }), [1, 0, 0, 0, 0, 0, 0])
-  expect(original.signal.aborted).toBe(true)
+  await check(catalog.create('artists', { name: artist.name }), [1, 0])
+  expect(original.signal.aborted).toBe(false)
+  expect(text('[role=status]').join(' ')).toContain('Loading events')
   const { id, ...fields } = concert
   await check(catalog.create('events', fields), [1, 1, 1, 0, 1, 0, 0], ['Solo'])
+  expect(original.signal.aborted).toBe(true)
   stale.resolve(response([festival]))
   await settle()
   expect(text('ol a')).toEqual(['Solo'])

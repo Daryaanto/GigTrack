@@ -35,6 +35,23 @@ async function checkDeletion(tx, db, collection, id) {
   }
 }
 
+async function publishChange(tx, db, collection) {
+  const ref = db.doc('catalog_metadata/versions')
+  const stored = (await tx.get(ref)).data()
+  const counters = { artistsVersion: 0, eventsVersion: 0, ticketsVersion: 0 }
+  for (const [field, value] of Object.entries(stored ?? {})) {
+    if (!Object.hasOwn(counters, field) || !Number.isSafeInteger(value) || value < 0) {
+      throw new Error('Invalid catalog metadata')
+    }
+    counters[field] = value
+  }
+  const field = collection + 'Version'
+  if (counters[field] === Number.MAX_SAFE_INTEGER) throw new Error('Catalog version overflow')
+  const version = ++counters[field]
+  tx.set(ref, counters, { merge: true })
+  return version
+}
+
 export async function writeRecord(collection, method, id, body) {
   if (!Object.hasOwn(catalogFields, collection) || !['POST', 'PATCH', 'DELETE'].includes(method)) {
     throw new Error('Unsupported catalog operation')
@@ -57,8 +74,9 @@ export async function writeRecord(collection, method, id, body) {
       if (!target.exists) throw new CatalogError(404, 'Record not found')
       if (method === 'DELETE') {
         await checkDeletion(tx, db, collection, id)
+        const version = await publishChange(tx, db, collection)
         tx.delete(ref)
-        return
+        return { version }
       }
 
       const data = target.data()
@@ -68,8 +86,9 @@ export async function writeRecord(collection, method, id, body) {
     }
 
     await checkParents(tx, db, collection, record)
+    const version = await publishChange(tx, db, collection)
     if (create) tx.create(ref, record)
     else tx.update(ref, body)
-    return { id: ref.id, ...record }
+    return { record: { id: ref.id, ...record }, version }
   })
 }

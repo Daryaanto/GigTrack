@@ -79,6 +79,7 @@ async function send(auth, resource, { method, id, body, signal, active, query })
       headers: { Authorization: 'Bearer ' + token }
     }
     if (method) options.method = method
+    else if (resources.has(resource)) options.cache = 'no-store'
     if (body !== undefined) {
       options.headers['Content-Type'] = 'application/json'
       options.body = JSON.stringify(body)
@@ -100,7 +101,10 @@ async function send(auth, resource, { method, id, body, signal, active, query })
     if (method && status === 409) return { kind: 'conflict' }
     if (method && (status === 500 || status === 503)) return { kind: 'service' }
     if (!response.ok) return { kind: 'error' }
-    if (method === 'DELETE') return { kind: status === 204 ? 'success' : 'error' }
+    const header = method && response.headers?.get('Catalog-Version')
+    const version = /^[1-9]\d*$/.test(header) && Number.isSafeInteger(Number(header))
+      ? { version: Number(header) } : {}
+    if (method === 'DELETE') return status === 204 ? { kind: 'success', ...version } : { kind: 'error' }
     if (method && status !== (method === 'POST' ? 201 : 200)) return { kind: 'error' }
 
     const data = await response.json()
@@ -109,7 +113,7 @@ async function send(auth, resource, { method, id, body, signal, active, query })
     if (changed) return changed
     if (method && (!validRecord(resource, data) || !data.id.trim() ||
         (method === 'PATCH' && data.id !== id))) return { kind: 'error' }
-    return { kind: 'success', data }
+    return { kind: 'success', data, ...version }
   } catch {
     return failedRequest('error')
   }

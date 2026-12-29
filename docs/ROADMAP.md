@@ -26,9 +26,9 @@
 
 - [x] Task 11 — Advanced Multi-Criteria Sorting (`advanced-sorting`, +5) ([PR #15](https://github.com/Daryaanto/GigTrack/pull/15))
 - [x] Task 12 — Infinite Scroll & Pagination for Artists and Tickets (`infinite-scroll`, +5) ([PR #16](https://github.com/Daryaanto/GigTrack/pull/16))
-- [ ] Task 13 — UI/UX Design & Polish
-- [ ] Task 14 — Assignment Compliance Audit
-- [ ] Task 15 — Real-Time Updates (+5)
+- [x] Task 13 — Real-Time Updates (`realtime-updates`, +5) ([PR #17](https://github.com/Daryaanto/GigTrack/pull/17))
+- [ ] Task 14 — UI/UX Design & Polish
+- [ ] Task 15 — Assignment Compliance Audit
 - [ ] Task 16 — Firebase Storage (+5)
 - [ ] Task 17 — Complete Deployment (+10)
 

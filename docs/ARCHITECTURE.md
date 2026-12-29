@@ -40,7 +40,10 @@
 
 - `authentication` — `config.js` validates explicit emulator or cloud settings before startup. `firebase-admin.js` lazily shares one Admin app for Auth and Firestore so both use the same project and health stays independent of service availability.
 - `authentication` — `authentication.js` verifies one Bearer ID token before catalog reads and retains only UID and strict boolean admin status. Both roles share the existing schema, including seed records, without owner fields.
-- `authentication` — `authorization.js` gates `GET /api/auth/admin` on the verified claim because client navigation and request-supplied roles cannot establish privilege. Direct Firestore access remains denied even to administrators.
+- `authentication` — `authorization.js` gates `GET /api/auth/admin` on the verified claim because client navigation and request-supplied roles cannot establish privilege.
+- `realtime-updates` — Catalog transactions update a per-collection counter on `catalog_metadata/versions` and return its committed value in `Catalog-Version` so clients can reconcile mutation responses with snapshots.
+- `realtime-updates` — Firestore rules allow authenticated document reads only at the versions path. Express remains the catalog data and mutation interface.
+- `realtime-updates` — The session-owned listener coalesces version advances and invalidates affected catalog reads. Revision checks discard stale results, reset affected cursors and preserve draft edits.
 - `authentication` — The operator CLI merges claims by UID to preserve other privileges. Serialize updates per UID. Standard token verification avoids a revocation lookup, so old claims can remain valid until expiry.
 - `authentication` — The browser uses Firebase Auth only. SDK session persistence survives same-tab reloads and a single Pinia token observer keeps identity and role state current without app-managed token storage.
 - `authentication` — Vue guards wait for session resolution and limit login returns to internal protected routes. The admin view requests server confirmation before displaying success.

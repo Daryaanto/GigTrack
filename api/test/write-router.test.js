@@ -33,6 +33,7 @@ async function listen(t, write) {
     response.setEncoding('utf8')
     for await (const chunk of response) text += chunk
     assert.equal(response.statusCode, status, method + ' ' + path)
+    assert.equal(response.headers['catalog-version'], status < 400 ? '17' : undefined)
     if (status === 204) return assert.equal(text, '')
     assert.match(response.headers['content-type'], /^application\/json/)
     assert.deepEqual(JSON.parse(text), expected)
@@ -45,7 +46,7 @@ for (const collection of ['artists', 'events', 'tickets']) {
       const calls = []
       const check = await listen(t, async (...args) => {
         calls.push(args)
-        return { id: args[2] ?? 'created' }
+        return method === 'DELETE' ? { version: 17 } : { record: { id: args[2] ?? 'created' }, version: 17 }
       })
       const base = '/api/' + collection
       const id = method === 'POST' ? undefined : ' é %2F '

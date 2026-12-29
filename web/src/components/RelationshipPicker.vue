@@ -64,13 +64,13 @@ function remove(index) {
 
 <template>
   <p v-if="options.kind === 'loading'" role="status">Loading {{ entity }}s…</p>
-  <template v-else-if="options.kind !== 'list' || !labels.size">
-    <p v-if="options.kind === 'list'" role="status">No {{ entity }}s available. Add an {{ entity }} first.</p>
-    <p v-else-if="options.kind === 'session'" role="alert">Sign out and sign in again.</p>
+  <template v-else-if="options.kind !== 'list'">
+    <p v-if="options.kind === 'session'" role="alert">Sign out and sign in again.</p>
     <p v-else role="alert">Could not load {{ entity }}s.</p>
     <button type="button" @click="$emit('retry')">Retry</button>
   </template>
   <template v-else>
+    <p v-if="!labels.size" role="status">No {{ entity }}s available. Add an {{ entity }} first.</p>
     <label for="relationship-search">Search {{ entity }}s</label>
     <input id="relationship-search" v-model="search" type="search" @keydown.enter.prevent>
     <label for="relationship">{{ events ? 'Event' : 'Artist' }}</label>
@@ -84,8 +84,8 @@ function remove(index) {
       <option v-for="[id, label] in matches" :key="id" :value="id">{{ label }}</option>
     </select>
     <p v-if="error" id="relationship-error" class="field-error">{{ error }}</p>
-    <button v-if="ids.some(id => !labels.has(id))" type="button" @click="emit('retry')">Retry</button>
-    <p v-if="!matches.length" role="status">No matching {{ entity }}s available.</p>
+    <button v-if="!labels.size || ids.some(id => !labels.has(id))" type="button" @click="emit('retry')">Retry</button>
+    <p v-if="labels.size && !matches.length" role="status">No matching {{ entity }}s available.</p>
     <button v-if="multiple" type="button" :disabled="!candidate" @click="add">Add artist</button>
     <ul v-if="multiple && ids.length" aria-label="Selected artists">
       <li v-for="(id, index) in ids" :key="index">

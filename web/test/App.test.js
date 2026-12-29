@@ -115,25 +115,34 @@ test('menu dismissal restores focus and navigation focuses the destination', asy
   expect(trigger.getAttribute('aria-expanded')).toBe('false')
 })
 
-test('shows the GigTrack heading and description', async () => {
+test('shows branded Home with guest actions and no protected catalog reads', async () => {
+  const request = vi.spyOn(globalThis, 'fetch')
   const { host, expectPage } = await mountApp('/')
-  expectPage('/', 'GigTrack', 'Home')
+  expectPage('/', 'Your next unforgettable night.', 'Home')
   expect(document.title).toBe('Home | GigTrack')
   expect(host.querySelector('a').getAttribute('href')).toBe('#main')
   expect(host.querySelector('main#main').getAttribute('tabindex')).toBe('-1')
   expect(host.querySelector('footer a[href="/"] img').getAttribute('src')).toBe('/gigtrack.svg')
   expect(host.querySelector('footer a[href="/about"]')).toBeTruthy()
   expect(host.querySelector('p').textContent).toBe('Track concerts, festivals, artists and tickets.')
+  expect(host.querySelector('main .eyebrow').textContent.trim()).toBe('GigTrack')
+  expect([...host.querySelectorAll('main h3')].map(node => node.textContent)).toEqual(['Artists', 'Events', 'Tickets'])
+  expect([...host.querySelectorAll('main a')].map(link => link.getAttribute('href'))).toEqual(['/register', '/about'])
+  expect(request).not.toHaveBeenCalled()
 })
 
-test('links navigate to About and back to Home', async () => {
-  const { clickLink, expectPage } = await mountApp('/')
+test('links navigate to About and back to Home without catalog reads', async () => {
+  const request = vi.spyOn(globalThis, 'fetch')
+  const { clickLink, expectPage, host } = await mountApp('/')
   await clickLink('About')
   expectPage('/about', 'About GigTrack', 'About')
+  expect(host.querySelector('main a').getAttribute('href')).toBe('/register')
+  expect(host.querySelector('main').textContent).toContain('live updates')
   expect(document.title).toBe('About | GigTrack')
   await clickLink('Home')
-  expectPage('/', 'GigTrack', 'Home')
+  expectPage('/', 'Your next unforgettable night.', 'Home')
   expect(document.title).toBe('Home | GigTrack')
+  expect(request).not.toHaveBeenCalled()
 })
 
 test.each([
@@ -156,7 +165,7 @@ test.each([
   const { clickLink, expectPage } = await mountApp(path)
   expectPage(path, heading, currentLink)
   await clickLink('Home')
-  expectPage('/', 'GigTrack', 'Home')
+  expectPage('/', 'Your next unforgettable night.', 'Home')
 })
 
 test('the theme action updates the shell and survives navigation', async () => {
@@ -173,7 +182,7 @@ test('the theme action updates the shell and survives navigation', async () => {
   expectPage('/about', 'About GigTrack', 'About')
   expectTheme('light', 'Switch to dark')
   await clickLink('Home')
-  expectPage('/', 'GigTrack', 'Home')
+  expectPage('/', 'Your next unforgettable night.', 'Home')
   expectTheme('light', 'Switch to dark')
   await clickLink('About')
   expectPage('/about', 'About GigTrack', 'About')

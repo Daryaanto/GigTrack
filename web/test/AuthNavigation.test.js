@@ -201,6 +201,23 @@ test('account disclosure restores focus and closes on identity changes', async (
   expect(panel.textContent).toContain('two@example.test')
 })
 
+test('signed-in public pages use member destinations with no catalog requests', async () => {
+  sdk.browserAuth.mockReturnValue({ currentUser: { uid: 'one' } })
+  const request = vi.fn()
+  vi.stubGlobal('fetch', request)
+  const { router, auth, host, mount } = navigation()
+  await auth.initialize()
+  await router.push('/')
+  mount()
+  const targets = () => [...host.querySelectorAll('main a')].map(link => link.getAttribute('href'))
+  expect(targets()).toEqual(['/events', '/dashboard'])
+  await router.push('/about')
+  await nextTick()
+  expect(targets()).toEqual(['/dashboard'])
+  expect(sdk.subscribeCatalog).toHaveBeenCalledOnce()
+  expect(request).not.toHaveBeenCalled()
+})
+
 test('T3 app unmount stops live updates even when Pinia survives', async () => {
   sdk.browserAuth.mockReturnValue({ currentUser: { uid: 'one' } })
   const { router, mount, unmount } = navigation()

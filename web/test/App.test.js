@@ -7,6 +7,14 @@ import { useThemeStore } from '../src/stores/theme.js'
 import App from '../src/App.vue'
 import { createAppRouter } from '../src/router.js'
 import { useAuthStore } from '../src/stores/auth.js'
+import { subscribeCatalog } from '../src/firebase-catalog.js'
+
+vi.mock('../src/firebase-catalog.js', () => ({
+  subscribeCatalog: vi.fn(receive => {
+    receive({ artists: 0, events: 0, tickets: 0 })
+    return () => {}
+  })
+}))
 
 vi.mock('../src/firebase-auth.js', () => ({ browserAuth: () => ({ currentUser: null }) }))
 vi.mock('firebase/auth', () => ({
@@ -27,6 +35,7 @@ async function mountApp(initialPath) {
   app.use(router)
   await router.isReady()
   app.mount(host)
+  expect(subscribeCatalog).not.toHaveBeenCalled()
   function unmount() {
     if (host.firstChild) app.unmount()
   }

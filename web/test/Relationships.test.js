@@ -8,6 +8,13 @@ import { useAuthStore } from '../src/stores/auth.js'
 import { useCatalogStore } from '../src/stores/catalog.js'
 import { submission } from '../src/catalogForm.js'
 
+vi.mock('../src/firebase-catalog.js', () => ({
+  subscribeCatalog(receive) {
+    receive({ artists: 0, events: 0, tickets: 0 })
+    return () => {}
+  }
+}))
+
 const artists = Array.from({ length: 100 }, (_, i) => ({
   id: 'artist-' + i, name: i < 2 ? 'Twins' : 'Artist ' + i
 }))

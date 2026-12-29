@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { createApp, nextTick } from 'vue'
 import { apiGet, apiWrite } from '../src/api.js'
+import * as transport from '../src/firebase-catalog.js'
 import { createPinia, disposePinia } from 'pinia'
 import { useAuthStore } from '../src/stores/auth.js'
 import { useCatalogStore } from '../src/stores/catalog.js'
@@ -84,17 +85,38 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
     let expectedToken = await auth.token()
     expect(Boolean(expectedToken)).toBe(true)
     let authenticatedReads = 0
+    const reads = []
+    const snapshots = []
+    let hold = false
+    let held
+    const subscribe = transport.subscribeCatalog
+    const spy = vi.spyOn(transport, 'subscribeCatalog').mockImplementation((receive, failed) =>
+      subscribe(versions => {
+        snapshots.push(versions)
+        if (hold) held = () => receive(versions)
+        else receive(versions)
+      }, failed))
+    function holdDeletion(value) {
+      hold = value
+      if (!hold) {
+        held?.()
+        held = undefined
+      }
+    }
     const writes = []
     const created = new Map()
     const advancedEventIds = new Set()
     let advancedScenario = false
     let rejectNextEventProjection = false
     vi.stubGlobal('fetch', async (path, options) => {
-      if (String(path).startsWith('http://127.0.0.1:9099/')) return nativeFetch(path, options)
+      if (/^http:\/\/127\.0\.0\.1:(9099|8080)\//.test(String(path))) return nativeFetch(path, options)
       expect(path).toMatch(/^\/api\//)
       expect(options.headers.Authorization === 'Bearer ' + expectedToken).toBe(true)
       expect(options.redirect).toBe('error')
-      if (!options.method) authenticatedReads++
+      if (!options.method) {
+        authenticatedReads++
+        reads.push({ path, version: snapshots.at(-1)?.artists })
+      }
       const response = await nativeFetch(new URL(path, origin).href, options)
       if (options.method) writes.push(response.status)
       if (options.method === 'POST' && response.status === 201) {
@@ -115,7 +137,37 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
     try {
       document.body.append(host)
       app.mount(host)
+      await vi.waitFor(() => expect(snapshots.length).toBeGreaterThan(0), { timeout: 12_000 })
       await list('artists', artists.map(row => row.name))
+      if (process.env.GIGTRACK_CRUD_INTEGRATION === '1') {
+        const authorization = process.env.GIGTRACK_DEMO_ADMIN
+        expect(Boolean(authorization && authorization !== 'Bearer ' + expectedToken)).toBe(true)
+        expect(auth.admin).toBe(false)
+        const target = artists[1]
+        const route = router.currentRoute.value
+        const change = async name => {
+          const before = snapshots.at(-1).artists
+          const count = reads.length
+          const result = await nativeFetch(origin + '/api/artists/' + encodeURIComponent(target.id), {
+            method: 'PATCH', redirect: 'error', signal: AbortSignal.timeout(12_000),
+            headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name }),
+          })
+          expect(result.status).toBe(200)
+          expect(result.headers.get('Catalog-Version')).toBe(String(before + 1))
+          await vi.waitFor(() => {
+            expect(snapshots.at(-1).artists).toBe(before + 1)
+            expect(allText('main ul a')).toContain(name)
+          }, { timeout: 12_000 })
+          expect(reads.slice(count)).toEqual([{ path: '/api/artists?page=1&limit=20', version: before + 1 }])
+          expect(router.currentRoute.value).toBe(route)
+        }
+        try {
+          await change('Remote ' + crypto.randomUUID())
+        } finally {
+          await change(target.name)
+        }
+      }
       await detail('artists', artists[0], artists[0].name)
       expect(allText('dd')).toEqual([artists[0].id, artists[0].name])
 
@@ -190,7 +242,7 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
       if (process.env.GIGTRACK_CRUD_INTEGRATION === '1') {
         try {
           await linkedCrud(host, router, auth, created, writes, dashboard, artists[1].id,
-            checkOrder, events.map(row => row.id))
+            checkOrder, events.map(row => row.id), holdDeletion)
         } finally {
           for (const [resource, id] of [...created].reverse()) {
             const result = await apiWrite(auth, resource, { method: 'DELETE', id })
@@ -235,6 +287,7 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
       expect(host.querySelector('.account')).toBeNull()
     } finally {
       app.unmount()
+      spy.mockRestore()
       host.remove()
       vi.unstubAllGlobals()
       if (auth.signedIn) await auth.logout()
@@ -327,7 +380,7 @@ async function advancedSorting(host, router, auth, catalog, changeRole, artists,
 }
 
 async function linkedCrud(host, router, auth, created, writes, dashboard, secondArtist,
-  checkOrder, originalIds) {
+  checkOrder, originalIds, holdDeletion) {
   const find = selector => host.querySelector('main ' + selector)
   const wait = check => vi.waitFor(check, { timeout: 12_000 })
   const button = text => [...host.querySelectorAll('main button')].find(node => node.textContent === text)
@@ -369,10 +422,16 @@ async function linkedCrud(host, router, auth, created, writes, dashboard, second
       }
     }
     if (!editing && resource === 'events') {
-      const removed = await apiWrite(auth, 'artists', { method: 'DELETE', id: created.get('artists') })
-      expect(removed.kind).toBe('success')
-      created.delete('artists')
-      button('Save').click()
+      holdDeletion(true)
+      try {
+        const removed = await apiWrite(auth, 'artists', { method: 'DELETE', id: created.get('artists') })
+        expect(removed.kind).toBe('success')
+        created.delete('artists')
+        button('Save').click()
+        await wait(() => expect(writes.at(-1)).toBe(400))
+      } finally {
+        holdDeletion(false)
+      }
       await wait(() => expect(find('#relationship-error')?.textContent).toContain('unavailable'))
       expect(writes.at(-1)).toBe(400)
       expect(find('#relationship').getAttribute('aria-describedby')).toBe('relationship-error')

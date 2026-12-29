@@ -3,6 +3,7 @@ import { computed, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
 import { apiGet, apiWrite, catalogPage } from '../api.js'
 import { validId, validRecord } from '../catalogRecords.js'
 import { useAuthStore } from './auth.js'
+import { catalogRealtime } from '../catalog-realtime.js'
 import { defaultEventSortCriteria, validEventSort } from '../eventSort.js'
 
 export const useCatalogStore = defineStore('catalog', () => {
@@ -11,6 +12,8 @@ export const useCatalogStore = defineStore('catalog', () => {
   const sortCriteria = shallowRef(defaultEventSortCriteria)
   const eventSort = computed(() => sortCriteria.value)
   const pending = ref(false)
+  const unavailable = ref(false)
+  let realtime
   let operation
   let notice
 
@@ -38,7 +41,28 @@ export const useCatalogStore = defineStore('catalog', () => {
     invalidate()
   }
 
+  function stopRealtime() {
+    const previous = realtime
+    realtime = undefined
+    previous?.dispose()
+    unavailable.value = false
+  }
+
+  function startRealtime() {
+    if (!auth.ready || !auth.signedIn) return
+    if (!realtime) {
+      const generation = auth.generation
+      const uid = auth.user.uid
+      const session = catalogRealtime(
+        () => realtime === session && auth.generation === generation && auth.user?.uid === uid,
+        invalidate, value => { unavailable.value = value })
+      realtime = session
+    }
+    realtime.attach()
+  }
+
   watch(() => auth.generation, () => {
+    stopRealtime()
     resetEventSort()
     reset()
   }, { flush: 'sync' })
@@ -50,10 +74,17 @@ export const useCatalogStore = defineStore('catalog', () => {
     wasAdmin = admin
   })
   onScopeDispose(reset)
+  onScopeDispose(stopRealtime)
 
   async function load(resource, id, signal) {
     if (id !== undefined && !validId(id)) return { kind: 'error' }
     const version = revision[resource]
+    const session = realtime
+    if (session) {
+      await session.ready
+      if (signal?.aborted || version !== revision[resource] || session !== realtime) return { kind: 'cancelled' }
+      session.reading(resource)
+    }
     const result = await apiGet(auth, resource, { id, signal })
     if (signal?.aborted || version !== revision[resource]) return { kind: 'cancelled' }
     if (['missing', 'session', 'forbidden', 'cancelled'].includes(result.kind)) return result
@@ -71,6 +102,12 @@ export const useCatalogStore = defineStore('catalog', () => {
 
   async function loadPage(resource, cursor, signal) {
     const version = revision[resource]
+    const session = realtime
+    if (session) {
+      await session.ready
+      if (signal.aborted || version !== revision[resource] || session !== realtime) return { kind: 'cancelled' }
+      session.reading(resource)
+    }
     const result = await catalogPage(auth, resource, cursor, signal)
     if (signal.aborted || version !== revision[resource]) return { kind: 'cancelled' }
     if (result.kind !== 'success') return result
@@ -92,7 +129,10 @@ export const useCatalogStore = defineStore('catalog', () => {
     try {
       const result = await apiWrite(auth, resource, { ...options, signal: owner.signal })
       if (operation !== owner) return { kind: 'cancelled' }
-      if (result.kind === 'success') invalidate(resource)
+      if (result.kind === 'success') {
+        if (realtime) realtime.acknowledge(resource, result.version)
+        else invalidate(resource)
+      }
       return result
     } finally {
       if (operation === owner) {
@@ -131,6 +171,6 @@ export const useCatalogStore = defineStore('catalog', () => {
 
   return {
     revision, eventSort, setEventSort, resetEventSort, pending, load, loadPage, create, update, remove,
-    invalidate, announce, takeNotice, discardNotice,
+    invalidate, announce, takeNotice, discardNotice, startRealtime, stopRealtime, unavailable,
   }
 })

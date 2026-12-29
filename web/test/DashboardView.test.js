@@ -8,6 +8,13 @@ import { createAppRouter } from '../src/router.js'
 import { useAuthStore } from '../src/stores/auth.js'
 import { useCatalogStore } from '../src/stores/catalog.js'
 
+vi.mock('../src/firebase-catalog.js', () => ({
+  subscribeCatalog(receive) {
+    receive({ artists: 0, events: 0, tickets: 0 })
+    return () => {}
+  }
+}))
+
 let identify
 vi.mock('../src/firebase-auth.js', () => ({ browserAuth: () => ({}) }))
 vi.mock('firebase/auth', () => ({

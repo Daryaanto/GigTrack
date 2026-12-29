@@ -1,6 +1,7 @@
 <script setup>
 import { useThemeStore } from './stores/theme.js'
-import { computed, watch } from 'vue'
+import { computed, onUnmounted, watch } from 'vue'
+import { useCatalogStore } from './stores/catalog.js'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth.js'
 import { accessRedirect } from './router.js'
@@ -10,6 +11,12 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 void auth.initialize()
+const catalog = useCatalogStore()
+watch([() => auth.ready, () => auth.generation, () => auth.user?.uid], () => {
+  if (auth.ready && auth.signedIn) catalog.startRealtime()
+  else catalog.stopRealtime()
+}, { immediate: true })
+onUnmounted(catalog.stopRealtime)
 
 const formKey = computed(() => route.meta.catalogForm ? JSON.stringify([
   auth.generation, route.name, route.params.id
@@ -58,6 +65,10 @@ async function logout() {
       <span>{{ auth.user.email }}</span>
       <button type="button" :disabled="auth.pending" @click="logout">Sign out</button>
       <span v-if="auth.error === 'auth-failed'" role="alert">Could not sign out. Try again.</span>
+      <span v-if="catalog.unavailable" role="status">
+        Live updates unavailable.
+        <button type="button" @click="catalog.startRealtime">Retry live updates</button>
+      </span>
     </div>
     <main>
       <RouterView v-if="visible" :key="formKey ?? (route.meta.requiresAuth ? auth.generation : undefined)" />

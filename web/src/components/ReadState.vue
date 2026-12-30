@@ -21,7 +21,7 @@ defineProps({
     <Disc3 v-else aria-hidden="true" :size="32" />
     <p :role="kind === 'error' ? 'alert' : 'status'">{{ message }}</p>
     <button v-if="kind === 'error' && retry" type="button" class="button" @click="retry()">
-      <RotateCw aria-hidden="true" :size="16" /> Retry
+      <RotateCw aria-hidden="true" :size="16" /><span>Retry</span>
     </button>
     <slot v-if="kind !== 'loading'" />
   </div>

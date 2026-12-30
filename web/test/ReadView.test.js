@@ -94,6 +94,29 @@ async function settle() {
 const earlier = { ...event, id: 'earlier', date: '2027-12-31', type: 'concert', name: 'Solo', venue: 'Arena' }
 const eventRows = [event, earlier]
 
+test.each([true, false])('artist grid preserves full labels, link encoding and create access for admin=%s', async admin => {
+  const { main, calls, auth } = await mount('/artists', admin)
+  expect(main.querySelector('.skeletons').getAttribute('aria-hidden')).toBe('true')
+  const name = 'LongArtistName'.repeat(20)
+  calls[0].resolve(response([{ id, name }, { id: 'known', name: ' ' }, { id: '  ', name: '' }]))
+  await settle()
+  const cards = [...main.querySelectorAll('ul.catalog-grid li a.artist-card')]
+  expect(cards.map(card => card.textContent)).toEqual([name, 'known', '%20%20'])
+  expect(cards.map(card => card.getAttribute('href'))).toEqual([
+    '/artists/' + encodeURIComponent(id), '/artists/known', '/artists/%20%20',
+  ])
+  for (const card of cards) {
+    expect(card.querySelector('.artwork.artist.card').getAttribute('aria-hidden')).toBe('true')
+  }
+  const create = () => main.querySelector('a[href="/artists/actions/new"]')
+  expect(!!create()).toBe(admin)
+  if (admin) expect(create().textContent).toBe('Add Artist')
+  auth.rolePending = true
+  await nextTick()
+  expect(create()).toBeNull()
+  expect(calls).toHaveLength(1)
+})
+
 test.each([['artists', artist], ['tickets', ticket]])(
   'observer and manual retry share bounded requests for %s', async (resource, row) => {
     const observers = []
@@ -115,6 +138,8 @@ test.each([['artists', artist], ['tickets', ticket]])(
     expect(calls).toHaveLength(2)
     expect(calls[1].url).toContain('&cursor=next')
     expect(main.querySelector('.pagination button').disabled).toBe(true)
+    expect(main.querySelector('.continuation').getAttribute('aria-hidden')).toBe('true')
+    expect(main.querySelector('.pagination [role=status]').textContent).toContain('Loading more')
     expect(observers[0].disconnect).toHaveBeenCalled()
     calls[1].reject(new Error('offline'))
     await settle()

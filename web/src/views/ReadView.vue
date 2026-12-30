@@ -1,6 +1,10 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { Plus } from 'lucide-vue-next'
+import ArtistCard from '../components/ArtistCard.vue'
+import ReadState from '../components/ReadState.vue'
+import '../styles/catalog.css'
 import { enabledResources } from '../catalogForm.js'
 import { sortEvents } from '../eventSort.js'
 import { useAuthStore } from '../stores/auth.js'
@@ -15,6 +19,11 @@ const props = defineProps({
   id: String,
 })
 const titles = { artists: 'Artists', events: 'Events', tickets: 'Tickets' }
+const descriptions = {
+  artists: 'Explore the artists in the live music catalog.',
+  events: 'Browse concerts and festivals by date, venue, type or name.',
+  tickets: 'Explore ticket records and their listed prices.',
+}
 const { state, sentinel, loadMore, retry } = useCatalogRead(props)
 const record = computed(() => state.value.record)
 const auth = useAuthStore()
@@ -68,8 +77,17 @@ async function remove(id) {
 </script>
 
 <template>
-  <section>
-    <h1>{{ id === undefined ? titles[resource] : titles[resource].slice(0, -1) + ' details' }}</h1>
+  <section :class="id === undefined ? ['catalog-list', resource] : 'detail-view'">
+    <header v-if="id === undefined" class="catalog-heading">
+      <div>
+        <h1>{{ titles[resource] }}</h1>
+        <span class="muted">{{ descriptions[resource] }}</span>
+      </div>
+      <RouterLink v-if="canManage && !busy" class="button primary" :to="{ name: resource + '-new' }">
+        <Plus aria-hidden="true" :size="18" />Add {{ titles[resource].slice(0, -1) }}
+      </RouterLink>
+    </header>
+    <h1 v-else>{{ titles[resource].slice(0, -1) + ' details' }}</h1>
     <div v-if="canManage && notice" class="notice">
       <span role="status">{{ notice }}</span>
       <button type="button" @click="notice = undefined">Dismiss</button>
@@ -80,9 +98,6 @@ async function remove(id) {
     </template>
     <p v-if="canManage && busy && !deletingHere" role="status">Waiting for the previous change to finish...</p>
     <p v-if="canManage && deletingHere && state.kind !== 'detail'" role="status">Deleting…</p>
-    <RouterLink v-if="canManage && !busy && id === undefined" :to="{ name: resource + '-new' }">
-      Add {{ titles[resource].slice(0, -1) }}
-    </RouterLink>
     <RouterLink v-if="canManage && !busy && !confirmed && state.kind === 'detail' && failureKind !== 'missing'" :to="{ name: resource + '-edit', params: { id } }">
       Edit {{ titles[resource].slice(0, -1) }}
     </RouterLink>
@@ -95,21 +110,22 @@ async function remove(id) {
       :uncertain="uncertain" @confirm="remove" @clear="clearError" />
     <EventSortControls v-if="resource === 'events' && id === undefined && state.kind === 'list'" />
     <p v-if="state.refreshing" role="status">Refreshing {{ resource }}…</p>
-    <p v-if="state.kind === 'loading'" role="status">Loading…</p>
+    <ReadState v-if="state.kind === 'loading'" kind="loading" message="Loading…"
+      :variant="id === undefined ? 'grid' : 'detail'" />
     <template v-else-if="state.kind === 'missing'">
       <p role="status">Record not found.</p>
       <RouterLink :to="{ name: resource }">Back to {{ titles[resource] }}</RouterLink>
     </template>
-    <p v-else-if="state.kind === 'session'" role="alert">Could not verify your session. Sign out and sign in again.</p>
-    <template v-else-if="state.kind === 'error'">
-      <p role="alert">Could not load {{ resource }}.</p>
-      <button type="button" @click="retry">Retry</button>
-    </template>
+    <ReadState v-else-if="state.kind === 'session'" kind="error"
+      message="Could not verify your session. Sign out and sign in again." />
+    <ReadState v-else-if="state.kind === 'error'" kind="error"
+      :message="'Could not load ' + resource + '.'" :retry="retry" />
     <template v-else-if="state.kind === 'list'">
-      <p v-if="!state.rows.length" role="status">No {{ resource }} yet.</p>
-      <ul v-else>
+      <ReadState v-if="!state.rows.length" kind="empty" :message="'No ' + resource + ' yet.'" />
+      <ul v-else :class="{ 'catalog-grid': resource === 'artists' }">
         <li v-for="row in listRows" :key="row.id">
-          <RouterLink :to="detail(resource, row.id)">
+          <ArtistCard v-if="resource === 'artists'" :artist="row" />
+          <RouterLink v-else :to="detail(resource, row.id)">
             {{ resource === 'tickets' ? row.id + ' — ' + row.price : row.name.trim() ? row.name : row.id }}
           </RouterLink>
         </li>
@@ -121,7 +137,10 @@ async function remove(id) {
           <span v-else-if="!state.nextCursor">End of list.</span>
         </p>
         <p v-if="state.failed" role="alert">Could not load more {{ resource }}.</p>
-        <button v-if="state.nextCursor" ref="sentinel" type="button"
+        <div v-if="state.loadingMore" class="continuation" aria-hidden="true">
+          <span v-for="i in 3" :key="i"></span>
+        </div>
+        <button v-if="state.nextCursor" ref="sentinel" type="button" class="button"
           :disabled="state.loadingMore" @click="loadMore">
           {{ state.failed ? 'Retry loading more' : 'Load More' }}
         </button>
@@ -171,10 +190,7 @@ async function remove(id) {
   padding: .5rem .75rem;
   margin-bottom: 1rem;
 }
-.pagination {
-  padding-bottom: 4rem;
-}
-button {
+.notice button {
   background: transparent;
   color: inherit;
   font: inherit;
@@ -188,7 +204,7 @@ section {
   overflow-wrap: anywhere;
 }
 
-a {
+.detail-view > a, dd a {
   color: inherit;
 }
 

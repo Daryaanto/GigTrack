@@ -6,11 +6,24 @@ import { useAuthStore } from './auth.js'
 import { catalogRealtime } from '../catalog-realtime.js'
 import { defaultEventSortCriteria, validEventSort } from '../eventSort.js'
 
+export const pageOrders = Object.freeze({
+  artists: Object.freeze({ newest: 'Newest first', 'name-asc': 'Name: A–Z', 'name-desc': 'Name: Z–A' }),
+  tickets: Object.freeze({ newest: 'Newest first', 'price-asc': 'Price: Low to High', 'price-desc': 'Price: High to Low' }),
+})
+
 export const useCatalogStore = defineStore('catalog', () => {
   const auth = useAuthStore()
   const revision = reactive({ artists: 0, events: 0, tickets: 0 })
   const sortCriteria = shallowRef(defaultEventSortCriteria)
   const eventSort = computed(() => sortCriteria.value)
+  const orders = reactive({ artists: 'newest', tickets: 'newest' })
+  const pageOrder = resource => orders[resource]
+
+  function setPageOrder(resource, order) {
+    if (Object.hasOwn(pageOrders, resource) && typeof order === 'string' &&
+        Object.hasOwn(pageOrders[resource], order)) orders[resource] = order
+  }
+
   const pending = ref(false)
   const liveStatus = ref('stopped')
   const unavailable = computed(() => liveStatus.value === 'unavailable')
@@ -65,6 +78,7 @@ export const useCatalogStore = defineStore('catalog', () => {
   watch(() => auth.generation, () => {
     stopRealtime()
     resetEventSort()
+    orders.artists = orders.tickets = 'newest'
     reset()
   }, { flush: 'sync' })
   // The token observer briefly clears admin before setting rolePending.
@@ -115,14 +129,14 @@ export const useCatalogStore = defineStore('catalog', () => {
     return { kind: 'list', rows: data }
   }
 
-  async function loadPage(resource, cursor, signal, dependency) {
+  async function loadPage(resource, cursor, signal, dependency, order) {
     const guard = readGuard(resource, signal, dependency)
     if (guard.session) {
       await guard.session.ready
       if (guard.stale()) return { kind: 'cancelled' }
       guard.register()
     }
-    const result = await catalogPage(auth, resource, cursor, signal)
+    const result = await catalogPage(auth, resource, cursor, signal, order)
     if (guard.stale()) return { kind: 'cancelled' }
     if (result.kind !== 'success') return result
     const { items, pagination } = result.data ?? {}
@@ -184,6 +198,7 @@ export const useCatalogStore = defineStore('catalog', () => {
   }
 
   return {
+    pageOrder, setPageOrder,
     revision, eventSort, setEventSort, resetEventSort, pending, load, loadPage, create, update, remove,
     invalidate, announce, takeNotice, discardNotice, startRealtime, stopRealtime, liveStatus, unavailable,
   }

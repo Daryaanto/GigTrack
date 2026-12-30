@@ -12,6 +12,14 @@
 }
 .catalog-heading h1 { margin: 0 0 var(--space-2); }
 .catalog-heading .muted { font-size: var(--small); }
+.page-order {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  justify-self: end;
+}
+.page-order select { font-weight: 400; }
 .catalog-grid {
   display: grid;
   gap: var(--space-5);
@@ -51,6 +59,8 @@
   @keyframes waiting { to { opacity: .3; } }
 }
 @media (max-width: 48rem) {
+  .page-order { justify-self: stretch; }
+  .page-order select { flex: 1 1 12rem; }
   .artists { --card-min: 12rem; }
   .catalog-grid { gap: var(--space-4); }
 }

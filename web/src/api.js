@@ -15,9 +15,10 @@ export async function apiGet(auth, resource, { id, signal } = {}) {
   return send(auth, resource, { id, signal })
 }
 
-export function catalogPage(auth, resource, cursor, signal) {
+export function catalogPage(auth, resource, cursor, signal, order = 'newest') {
   if (!['artists', 'tickets'].includes(resource)) throw new TypeError('Invalid page resource')
   const query = new URLSearchParams({ page: '1', limit: '20' })
+  if (order !== 'newest') query.set('sort', order)
   if (cursor) query.set('cursor', cursor)
   return send(auth, resource, { query, signal })
 }

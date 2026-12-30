@@ -14,9 +14,10 @@ export function useCatalogRead(props) {
     ? `${catalog.revision.tickets}/${catalog.revision.events}`
     : catalog.revision[props.resource]
 
+  const displayOrder = () => props.id === undefined ? catalog.pageOrder(props.resource) : undefined
   watchRead(props, retry,
-    ({ resource, id, refresh, signal, read, stale }) => {
-      const paged = id === undefined && (resource === 'artists' || resource === 'tickets')
+    ({ resource, id, order, refresh, signal, read, stale }) => {
+      const paged = order !== undefined
       const dependency = resource === 'tickets' ? 'events' : undefined
       const ids = new Set()
       const cursors = new Set()
@@ -28,7 +29,7 @@ export function useCatalogRead(props) {
         const previous = state.value
         if (stale() || previous.loadingMore) return
         if (cursor) state.value = { ...previous, loadingMore: true, failed: false }
-        const load = () => paged ? catalog.loadPage(resource, cursor, signal, dependency)
+        const load = () => paged ? catalog.loadPage(resource, cursor, signal, dependency, order)
           : catalog.load(resource, id, signal, dependency)
         read(load, result => publish(result, previous, cursor), refresh && !cursor)
       }
@@ -57,7 +58,7 @@ export function useCatalogRead(props) {
         if (state.value.nextCursor) void request(state.value.nextCursor)
       }
       void request()
-    }, displayRevision)
+    }, displayRevision, displayOrder)
 
   watchPostEffect(cleanup => {
     const current = state.value

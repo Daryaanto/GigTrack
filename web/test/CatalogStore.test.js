@@ -60,6 +60,23 @@ test('T7 event change rejects pending ticket display data even before watcher ca
   expect(catalog.revision.tickets).toBe(0)
 })
 
+test('T5 page orders are independent, survive invalidations and reset synchronously on identity change', async () => {
+  const orders = () => ['artists', 'tickets', 'events'].map(resource => catalog.pageOrder(resource))
+  expect(orders()).toEqual(['newest', 'newest', undefined])
+  catalog.setPageOrder('artists', 'name-desc')
+  catalog.setPageOrder('tickets', 'price-asc')
+  catalog.invalidate()
+  for (const invalid of ['constructor', 'price-asc', null, ['name-asc']]) catalog.setPageOrder('artists', invalid)
+  catalog.setPageOrder('events', 'newest')
+  expect(orders()).toEqual(['name-desc', 'price-asc', undefined])
+  const { signal } = new AbortController()
+  catalogPage.mockResolvedValueOnce(success({ items: [artist], pagination: { hasMore: false, nextCursor: null } }))
+  await catalog.loadPage('artists', 'cursor', signal, undefined, 'name-desc')
+  expect(catalogPage).toHaveBeenCalledWith(auth, 'artists', 'cursor', signal, 'name-desc')
+  auth.generation++
+  expect(orders()).toEqual(['newest', 'newest', undefined])
+})
+
 test('sorting rejects invalid updates and keeps a detached preference until reset', () => {
   const candidate = [{ field: 'type', direction: 'desc' }, { field: 'name', direction: 'asc' }]
   catalog.setEventSort(candidate)

@@ -388,7 +388,7 @@ test.each([false, true])('T6 accessible event ordering without extra requests, a
   expect(links()).toEqual([second, first])
 })
 
-test('T6 empty Events supports sorting while other lists have no selector', async () => {
+test('T6 empty Events supports sorting and paged lists have independent controls', async () => {
   const { calls, main, router } = await mount('/events')
   calls[0].resolve(response([]))
   await settle()
@@ -399,10 +399,99 @@ test('T6 empty Events supports sorting while other lists have no selector', asyn
     await settle()
     calls.at(-1).resolve(response([row]))
     await settle()
-    expect(main.querySelector('select')).toBeNull()
+    expect(main.querySelector('.page-order select').value).toBe('newest')
+    expect(main.querySelector('[data-sort-control]')).toBeNull()
     expect(main.querySelectorAll('li')).toHaveLength(1)
   }
 })
+
+test.each([['artists', artist, 'name'], ['tickets', ticket, 'price']])(
+  'T5 %s changes order at depth, cancels obsolete loads and preserves focus and navigation choices',
+  async (resource, row, field) => {
+    const scrollTo = vi.fn()
+    const original = Object.getOwnPropertyDescriptor(document, 'scrollingElement')
+    Object.defineProperty(document, 'scrollingElement', { configurable: true, value: { scrollTo } })
+    onTestFinished(() => {
+      if (original) Object.defineProperty(document, 'scrollingElement', original)
+      else delete document.scrollingElement
+    })
+    const observers = []
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(notify) { observers.push(() => notify([{ isIntersecting: true }])) }
+      observe() {}
+      disconnect() {}
+    })
+    const { calls, main, router, catalog } = await mount('/' + resource, false, true)
+    const select = main.querySelector('.page-order select')
+    expect(select.labels[0].textContent).toContain('Sort ' + resource)
+    expect(select.tabIndex).toBe(0)
+    expect([...select.options].map(option => option.text)).toEqual(resource === 'artists'
+      ? ['Newest first', 'Name: A–Z', 'Name: Z–A']
+      : ['Newest first', 'Price: Low to High', 'Price: High to Low'])
+    expect([...select.options].map(option => option.value)).toEqual(['newest', field + '-asc', field + '-desc'])
+    const choose = order => {
+      select.value = order
+      select.dispatchEvent(new Event('change'))
+    }
+    const rows = start => Array.from({ length: 20 }, (_, i) => ({ ...row, id: String(start + i) }))
+    const base = '/api/' + resource + '?page=1&limit=20'
+    calls[0].resolve(pageResponse(rows(0), 'first'))
+    await settle()
+    observers[0]()
+    await settle()
+    calls[1].resolve(pageResponse(rows(20), 'second'))
+    await settle()
+    expect(main.querySelectorAll('li')).toHaveLength(40)
+    observers[1]()
+    await settle()
+    scrollTo.mockClear()
+    select.focus()
+    choose(field + '-asc')
+    observers[1]()
+    await settle()
+    expect(calls[2].signal.aborted).toBe(true)
+    expect(calls[3].url).toBe(base + '&sort=' + field + '-asc')
+    expect(document.activeElement).toBe(select)
+    expect(main.querySelectorAll('li')).toHaveLength(0)
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
+    choose(field + '-desc')
+    await settle()
+    expect(calls[3].signal.aborted).toBe(true)
+    const desc = base + '&sort=' + field + '-desc'
+    expect(calls[4].url).toBe(desc)
+    calls[4].resolve(pageResponse(rows(0), 'first'))
+    await settle()
+    calls[2].resolve(pageResponse(rows(40)))
+    calls[3].resolve(pageResponse([]))
+    observers[1]()
+    await settle()
+    expect(main.querySelectorAll('li')).toHaveLength(20)
+    expect(calls).toHaveLength(5)
+    main.querySelector('.pagination button').click()
+    await settle()
+    expect(calls[5].url).toBe(desc + '&cursor=first')
+    await router.push('/' + resource + '/0')
+    await settle()
+    expect(calls[5].signal.aborted).toBe(true)
+    expect(main.querySelector('.page-order')).toBeNull()
+    expect(calls[6].url).toBe('/api/' + resource + '/0')
+    await router.push('/' + resource)
+    await settle()
+    expect(calls[7].url).toBe(desc)
+    calls[7].resolve(pageResponse([]))
+    await settle()
+    expect(main.textContent).toContain('No ' + resource + ' yet.')
+    expect(main.querySelector('.page-order select').value).toBe(field + '-desc')
+    catalog.setPageOrder(resource, 'newest')
+    await settle()
+    expect(calls[8].url).toBe(base)
+    await changeIdentity(null)
+    await settle()
+    calls[8].resolve(pageResponse(rows(0)))
+    await settle()
+    expect(calls[8].signal.aborted).toBe(true)
+    expect(main.querySelector('.catalog-grid')).toBeNull()
+  })
 
 test('T6 revision and role loss retain order, stale replies and session changes cannot restore it', async () => {
   const { calls, catalog, main } = await mount('/events', true)

@@ -11,7 +11,7 @@ import '../styles/catalog.css'
 import { enabledResources } from '../catalogForm.js'
 import { sortEvents } from '../eventSort.js'
 import { useAuthStore } from '../stores/auth.js'
-import { useCatalogStore } from '../stores/catalog.js'
+import { pageOrders, useCatalogStore } from '../stores/catalog.js'
 import { useCatalogRead } from '../useCatalogRead.js'
 import { useMutation } from '../useMutation.js'
 import DeleteRecord from '../components/DeleteRecord.vue'
@@ -123,6 +123,12 @@ async function remove(id) {
     <p v-if="canManage && busy && !deletingHere" role="status">Waiting for the previous change to finish...</p>
     <p v-if="canManage && deletingHere && state.kind !== 'detail'" role="status">Deleting…</p>
     <p v-if="canManage && failureKind === 'missing' && state.kind !== 'missing'" class="feedback" role="alert">{{ error }}</p>
+    <label v-if="id === undefined && pageOrders[resource]" class="page-order">
+      Sort {{ resource }}
+      <select :value="catalog.pageOrder(resource)" @change="catalog.setPageOrder(resource, $event.target.value)">
+        <option v-for="(label, value) in pageOrders[resource]" :key="value" :value="value">{{ label }}</option>
+      </select>
+    </label>
     <EventSortControls v-if="resource === 'events' && id === undefined && state.kind === 'list'" />
     <p v-if="state.refreshing" role="status">Refreshing {{ resource }}…</p>
     <ReadState v-if="state.kind === 'loading'" kind="loading" message="Loading…"

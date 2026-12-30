@@ -100,7 +100,9 @@ The local Firestore emulator loads the repository rules. For cloud verification,
 
 ### Browsing Artists and Tickets
 
-Artists and Tickets load 20 records at a time, newest first. Scroll near the bottom or activate **Load More** with the keyboard. If a later request fails, the current rows stay visible. Choose **Retry loading more** to retry the same page. Leaving and reopening a list starts a fresh traversal.
+Artists and Tickets load 20 records at a time, newest first. Use **Sort artists** to select **Name: A–Z** or **Name: Z–A**, or **Sort tickets** to select **Price: Low to High** or **Price: High to Low**. Both menus include **Newest first**. Each change returns to the top and requests the first 20 results in the new order. The controls remain available while loading and on empty lists.
+
+Scroll near the bottom or activate **Load More** with the keyboard. If a later request fails, the current rows stay visible. Choose **Retry loading more** to retry the same page. Leaving and reopening a list starts a fresh traversal with its own last selection. Reloading, signing out or changing accounts restores both defaults.
 
 Use `GET /api/artists?page=1&limit=20` or `GET /api/tickets?page=1&limit=20` with the same authorization header. The response contains `items` and `pagination`. While `pagination.hasMore` is true, append `&cursor=` and the URL-encoded `pagination.nextCursor` to the original request. Keep `page=1` on every request. The cursor identifies the last displayed document in that collection. The final page has `hasMore: false` and `nextCursor: null`.
 

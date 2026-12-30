@@ -2,19 +2,19 @@ import { shallowRef, watch } from 'vue'
 import { useAuthStore } from './stores/auth.js'
 import { useCatalogStore } from './stores/catalog.js'
 
-export function watchRead(props, retry, start, getRevision) {
+export function watchRead(props, retry, start, getRevision, getOrder = () => undefined) {
   const auth = useAuthStore()
   const catalog = useCatalogStore()
   const currentRevision = getRevision ?? (() => catalog.revision[props.resource])
   watch([
-    () => props.resource, () => props.id, () => auth.generation, currentRevision, retry
-  ], ([resource, id, generation, revision], previous, onCleanup) => {
+    () => props.resource, () => props.id, () => auth.generation, currentRevision, getOrder, retry
+  ], ([resource, id, generation, revision, order], previous, onCleanup) => {
     const controller = new AbortController()
     const { signal } = controller
     const refresh = previous[0] === resource && previous[1] === id &&
-      previous[2] === generation && previous[3] !== revision
+      previous[2] === generation && previous[3] !== revision && previous[4] === order
     const stale = () => signal.aborted || generation !== auth.generation ||
-      revision !== currentRevision() || resource !== props.resource || id !== props.id
+      revision !== currentRevision() || resource !== props.resource || id !== props.id || order !== getOrder()
     let timer
     onCleanup(() => {
       clearTimeout(timer)
@@ -32,7 +32,7 @@ export function watchRead(props, retry, start, getRevision) {
         publish(result.kind === 'forbidden' ? { kind: 'error' } : result)
       }
     }
-    start({ resource, id, revision, refresh, signal, read, stale })
+    start({ resource, id, revision, order, refresh, signal, read, stale })
   }, { immediate: true })
 }
 

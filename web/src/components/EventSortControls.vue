@@ -1,10 +1,15 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue'
+import { ArrowDown, ArrowUp, ChevronDown, ListOrdered, Plus, RotateCcw, X } from 'lucide-vue-next'
 import { eventSortFields } from '../eventSort.js'
 import { useCatalogStore } from '../stores/catalog.js'
 
 const catalog = useCatalogStore()
 const panel = ref(null)
+const summary = computed(() => catalog.eventSort.map(({ field, direction }) => {
+  const option = eventSortFields[field]
+  return option.label + ' · ' + option.directions[direction]
+}).join(' → '))
 const unusedFields = computed(() => Object.keys(eventSortFields).filter(field =>
   !catalog.eventSort.some(criterion => criterion.field === field)))
 
@@ -47,11 +52,16 @@ function move(index, offset, control) {
 </script>
 
 <template>
-  <fieldset ref="panel" class="sort-panel">
-    <legend>Sort events</legend>
+  <details ref="panel" class="sort-panel" open>
+    <summary>
+      <ListOrdered aria-hidden="true" :size="20" />
+      <span>Sort events</span>
+      <span class="configuration">{{ summary }}</span>
+      <ChevronDown class="chevron" aria-hidden="true" :size="18" />
+    </summary>
     <fieldset v-for="({ field, direction }, index) in catalog.eventSort" :key="index"
       class="sort-row" data-sort-row>
-      <legend>{{ index === 0 ? '1. Sort by' : (index + 1) + '. Then by' }}</legend>
+      <legend>{{ index + 1 }}. {{ index === 0 ? 'Sort by' : 'Then by' }}</legend>
       <label>
         Field
         <select :id="'event-sort-field-' + index" :aria-label="'Field for criterion ' + (index + 1)"
@@ -72,71 +82,94 @@ function move(index, offset, control) {
         </select>
       </label>
       <div class="sort-actions">
-        <button type="button" data-sort-control="up" :disabled="index === 0"
-          :aria-label="'Move up criterion ' + (index + 1)" @click="move(index, -1, 'up')">Move up</button>
-        <button type="button" data-sort-control="down" :disabled="index === catalog.eventSort.length - 1"
-          :aria-label="'Move down criterion ' + (index + 1)" @click="move(index, 1, 'down')">Move down</button>
-        <button type="button" :disabled="catalog.eventSort.length === 1"
-          :aria-label="'Remove criterion ' + (index + 1)" @click="remove(index)">Remove</button>
+        <button type="button" class="button" data-sort-control="up" :disabled="index === 0"
+          title="Move up" :aria-label="'Move up criterion ' + (index + 1)" @click="move(index, -1, 'up')">
+          <ArrowUp aria-hidden="true" :size="18" />
+        </button>
+        <button type="button" class="button" data-sort-control="down" :disabled="index === catalog.eventSort.length - 1"
+          title="Move down" :aria-label="'Move down criterion ' + (index + 1)" @click="move(index, 1, 'down')">
+          <ArrowDown aria-hidden="true" :size="18" />
+        </button>
+        <button type="button" class="button remove" :disabled="catalog.eventSort.length === 1"
+          :aria-label="'Remove criterion ' + (index + 1)" @click="remove(index)">
+          <X aria-hidden="true" :size="18" /><span>Remove</span>
+        </button>
       </div>
     </fieldset>
-    <div class="sort-actions">
-      <button type="button" :disabled="!unusedFields.length" @click="add">Add criterion</button>
-      <button type="button" @click="catalog.resetEventSort()">Reset sorting</button>
+    <div class="sort-actions footer">
+      <button type="button" class="button" :disabled="!unusedFields.length" @click="add">
+        <Plus aria-hidden="true" :size="18" /><span>Add criterion</span>
+      </button>
+      <button type="button" class="button reset" @click="catalog.resetEventSort()">
+        <RotateCcw aria-hidden="true" :size="16" /><span>Reset sorting</span>
+      </button>
     </div>
-  </fieldset>
+  </details>
 </template>
 
 <style scoped>
-.sort-panel, .sort-row {
-  min-inline-size: 0;
-  margin: 0;
-  border: 1px solid currentColor;
-  border-radius: .4rem;
-  padding: .5rem .75rem .75rem;
-}
-
 .sort-panel {
-  margin-block: 1rem;
+  background: var(--surface);
+  border-radius: var(--card-radius);
+  padding-inline: var(--space-5);
+  font-size: var(--small);
 }
-
-legend {
-  padding-inline: .25rem;
-  font-weight: bold;
-}
-
-.sort-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: .5rem;
-  margin-block-end: .75rem;
-}
-
-label {
+summary {
   display: grid;
-  gap: .2rem;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-4);
+  cursor: pointer;
+  list-style: none;
+  font-weight: 700;
 }
-
+summary::-webkit-details-marker { display: none; }
+summary svg, legend { color: var(--accent); }
+.configuration {
+  font-weight: 500;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.chevron { transition: transform var(--duration); }
+[open] .chevron { transform: rotate(180deg); }
+.sort-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-3);
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  padding: var(--space-2) 0 var(--space-4);
+}
+legend {
+  padding: 0 var(--space-3) 0 0;
+  font-weight: 700;
+}
+label { display: grid; min-width: 0; gap: var(--space-1); color: var(--muted); }
+select { width: 100%; background-color: var(--background); cursor: pointer; }
 .sort-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: .5rem;
+  gap: var(--space-2);
 }
-
-select, button {
-  max-inline-size: 100%;
-  font: inherit;
-  color: inherit;
-  background: transparent;
-  border: 1px solid currentColor;
-  border-radius: .3rem;
-  padding: .45rem .6rem;
+.button { font-size: var(--small); }
+[data-sort-control]:is(button) { width: 2.75rem; padding: 0; }
+.remove:enabled:hover { color: var(--error); }
+.footer { padding-bottom: var(--space-5); }
+.reset { border-color: transparent; color: var(--accent); }
+@media (max-width: 44rem) {
+  .sort-panel { padding-inline: var(--space-4); }
+  summary { grid-template-columns: auto 1fr auto; gap: var(--space-2); }
+  .configuration { grid-area: 2 / 1 / 3 / -1; }
+  .sort-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sort-row .sort-actions { grid-column: 1 / -1; }
+  select { font-size: 1rem; }
 }
-
-select { color-scheme: light; }
-[data-theme="dark"] select { color-scheme: dark; }
-option { background: Canvas; color: CanvasText; }
-select, button:enabled { cursor: pointer; }
-button:disabled { opacity: .6; }
+@media (max-width: 28rem) {
+  .sort-row { grid-template-columns: minmax(0, 1fr); }
+  .remove, .footer button { flex: 1 1 auto; }
+  .footer button { padding-inline: var(--space-2); }
+}
 </style>

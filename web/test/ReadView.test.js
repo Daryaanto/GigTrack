@@ -356,6 +356,35 @@ test('T6 revision and role loss retain order, stale replies and session changes 
   expect(main.querySelector('select')).toBeNull()
 })
 
+test('G2 collapsed sorting still shows applied priorities without rereading events', async () => {
+  const { main, calls, button } = await mount('/events')
+  calls[0].resolve(response(eventRows))
+  await settle()
+  const panel = main.querySelector('details.sort-panel')
+  const summary = panel.querySelector('summary')
+  const configuration = () => summary.querySelector('.configuration').textContent
+  expect(panel.open).toBe(true)
+  expect(configuration()).toBe('Date · Earliest first')
+  await chooseOrder(main, 'venue-desc')
+  button('Add criterion').click()
+  await settle()
+  const legends = [...panel.querySelectorAll('fieldset legend')].map(node => node.textContent)
+  expect(legends).toEqual(['1. Sort by', '2. Then by'])
+  expect(configuration()).toBe('Venue · Z to A → Date · Earliest first')
+  panel.querySelector('[aria-label="Move up criterion 2"]').click()
+  await settle()
+  summary.click()
+  expect(panel.open).toBe(false)
+  expect(configuration()).toBe('Date · Earliest first → Venue · Z to A')
+  expect(main.querySelector('li a').textContent).toBe('Solo')
+  summary.click()
+  expect(panel.open).toBe(true)
+  button('Reset sorting').click()
+  await settle()
+  expect(configuration()).toBe('Date · Earliest first')
+  expect(calls.map(call => call.url)).toEqual(['/api/events'])
+})
+
 test('advanced controls apply independent priorities, limit fields, manage focus and reset', async () => {
   const { calls, catalog, main, button, router } = await mount('/events')
   const rows = [

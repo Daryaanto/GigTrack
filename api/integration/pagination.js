@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { formatCreatedAt } from '../src/record-values.js'
 import { firebaseSettings, serverFirestore, closeServerFirebase } from '../src/firebase-admin.js'
 import { readRecords } from '../src/read-records.js'
 import { writeRecord } from '../src/write-records.js'
@@ -62,8 +63,9 @@ test('bounded persisted artist and ticket queries survive deleted anchors', asyn
     const fields = { price: 10 + i, eventId: event.id }
     const row = await create('tickets', fields)
     const { name, venue, date, type } = event
-    assert.deepEqual(row, { id: row.id, ...fields, event: { name, venue, date, type } })
-    assert.deepEqual((await db.collection('tickets').doc(row.id).get()).data(), fields)
+    const { createdAt, ...stored } = (await db.collection('tickets').doc(row.id).get()).data()
+    assert.deepEqual(row, { id: row.id, createdAt: formatCreatedAt(createdAt), ...fields, event: { name, venue, date, type } })
+    assert.deepEqual(stored, fields)
     tickets.push(row)
   }
   await traverse('tickets', tickets)

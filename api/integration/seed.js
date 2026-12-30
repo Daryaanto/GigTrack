@@ -6,6 +6,7 @@ import { Timestamp } from 'firebase-admin/firestore'
 import { fileURLToPath } from 'node:url'
 import { promisify, stripVTControlCharacters } from 'node:util'
 import app from '../src/app.js'
+import { formatCreatedAt } from '../src/record-values.js'
 import { requireEmulator } from '../src/firestore.js'
 import { firebaseSettings } from '../src/firebase-admin.js'
 import { readerHeaders } from './auth-fixtures.js'
@@ -187,7 +188,11 @@ async function browse(db) {
   verify(cli(example), example, { artists: 4, events: 8, tickets: 16 },
     [['artists', 4], ['events', 8], ['tickets', 16]])
   const rows = generateData(parseOptions(example))
-  compare(await snapshot(db), rows)
+  const stored = await snapshot(db)
+  compare(stored, rows)
+  for (const name of names) {
+    for (const row of rows[name]) row.createdAt = formatCreatedAt(stored.get(name + '/' + row.id).data.createdAt)
+  }
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   try {

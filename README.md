@@ -74,9 +74,11 @@ While signed in, select **Artists**, **Events** or **Tickets**. A fresh emulator
 
 | List page | GET endpoint | Response fields |
 | --- | --- | --- |
-| `/artists` | `/api/artists` | `id`, `name` |
-| `/events` | `/api/events` | `id`, `name`, `venue`, `type` (concert or festival), `date` (YYYY-MM-DD), `artistIds` (array of strings) |
-| `/tickets` | `/api/tickets` | `id`, `eventId`, `price` (finite number, no assumed currency), `event` (response only) |
+| `/artists` | `/api/artists` | `id`, `createdAt`, `name` |
+| `/events` | `/api/events` | `id`, `createdAt`, `name`, `venue`, `type` (concert or festival), `date` (YYYY-MM-DD), `artistIds` (array of strings) |
+| `/tickets` | `/api/tickets` | `id`, `createdAt`, `eventId`, `price` (finite number, no assumed currency), `event` (response only) |
+
+Each top-level record returned by GET, POST or PATCH includes a read-only `createdAt` in UTC with nine fractional digits, for example `2026-12-30T12:34:56.123456000Z`. Missing or invalid legacy timestamps appear as `null`. PATCH preserves the stored value. Supplying `createdAt` on POST or PATCH returns 400.
 
 Send exactly one `Authorization: Bearer <Firebase ID token>` header on all six reads and on `GET /api/auth/admin`. Missing or invalid credentials return 401 (`Unauthorized`) with a Bearer challenge. Verification service failures return 503 (`Authentication unavailable`). Both signed-in roles see the same catalog, including seeded records.
 
@@ -157,6 +159,8 @@ Send one `Authorization: Bearer <Firebase ID token>` header. The API verifies th
 | `PATCH /api/{collection}/:id` | One or more fields below | 200 with the complete updated record, preserving omitted fields |
 | `DELETE /api/{collection}/:id` | No body or transfer encoding | 204 with no body |
 
+POST commits the Firestore server timestamp with the record and version increment. It then reads the new document once to resolve that timestamp. A failed read, deleted document or unresolved timestamp can produce a 500 after a successful commit. Refresh the catalog and check for the submitted record before deciding whether to submit again. Retrying blindly can create duplicates.
+
 For POST and PATCH send an `application/json` object up to 1 MiB. Extra fields, including `id`, `ownerId` and `admin`, are rejected. For example, POST these objects in order, substituting the IDs returned by previous requests.
 
 | Collection | Example body |
@@ -172,6 +176,7 @@ PATCH validates the resulting record. To convert a concert to a festival, send t
 ```json
 {
   "id": "<ticket-id>",
+  "createdAt": "2026-12-30T12:34:56.123456000Z",
   "eventId": "<event-id>",
   "price": 30,
   "event": { "name": "Evening set", "venue": "Hall A", "date": "2028-02-29", "type": "concert" }

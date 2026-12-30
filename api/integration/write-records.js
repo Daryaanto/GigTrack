@@ -4,6 +4,7 @@ import { requireEmulator } from '../src/firestore.js'
 import { closeServerFirebase, firebaseSettings, serverFirestore } from '../src/firebase-admin.js'
 import { CatalogError } from '../src/catalog-validation.js'
 import { writeRecord } from '../src/write-records.js'
+import { formatCreatedAt } from '../src/record-values.js'
 
 function guard(env) {
   requireEmulator(env)
@@ -31,11 +32,21 @@ test('T2 transactions preserve catalog references', async t => {
   const db = serverFirestore()
   const owned = new Map()
   const ref = (collection, id) => db.collection(collection).doc(id)
-  const read = async (collection, id) => (await ref(collection, id).get()).data()
+  const times = new Map()
+  async function read(collection, id) {
+    const doc = ref(collection, id)
+    const data = (await doc.get()).data()
+    if (!data) return undefined
+    const { createdAt, ...fields } = data
+    assert.equal(formatCreatedAt(createdAt), times.get(doc.path))
+    return fields
+  }
   async function create(collection, fields) {
     const { record: row } = await writeRecord(collection, 'POST', undefined, fields)
     const doc = ref(collection, row.id)
     owned.set(doc.path, doc)
+    times.set(doc.path, row.createdAt)
+    assert.match(row.createdAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{9}Z$/)
     return row.id
   }
   const collections = ['tickets', 'events', 'artists']
@@ -49,7 +60,9 @@ test('T2 transactions preserve catalog references', async t => {
     await t.test('ticket reassignment returns the new event and stores only ticket fields', async () => {
       const next = await create('events', { ...event(artist), venue: 'Garden' })
       const result = await patch('tickets', pass, { eventId: next })
-      assert.deepEqual(result.record, { id: pass, ...ticket(next), event: { ...summary, venue: 'Garden' } })
+      assert.deepEqual(result.record, {
+        id: pass, createdAt: times.get('tickets/' + pass), ...ticket(next), event: { ...summary, venue: 'Garden' }
+      })
       assert.deepEqual(await read('tickets', pass), ticket(next))
       await patch('tickets', pass, { eventId: show })
       await remove('events', next)
@@ -111,7 +124,9 @@ test('T2 transactions preserve catalog references', async t => {
       ])
       assert.equal(deletion.status, 'fulfilled')
       if (update.status === 'rejected') assert.ok(failure(404)(update.reason), update.reason)
-      else assert.deepEqual(update.value.record, { id, ...ticket(show), price: 25, event: summary })
+      else assert.deepEqual(update.value.record, {
+        id, createdAt: times.get('tickets/' + id), ...ticket(show), price: 25, event: summary
+      })
       assert.equal(await read('tickets', id), undefined)
     })
 

@@ -478,6 +478,7 @@ async function linkedCrud(host, router, auth, created, writes, dashboard, second
     const result = await apiGet(auth, resource, { id })
     expect(result.kind).toBe('success')
     expect(result.data).toMatchObject({ id, ...fields })
+    expect(result.data.createdAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{9}Z$/)
     return id
   }
 

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { FieldValue, Timestamp } from 'firebase-admin/firestore'
+import { formatCreatedAt } from '../src/record-values.js'
 import { parsePage } from '../src/pagination.js'
 import { readRecords } from '../src/read-records.js'
 import { writeRecord } from '../src/write-records.js'
@@ -7,7 +9,9 @@ import { writeRecord } from '../src/write-records.js'
 const concert = { name: 'Live', venue: 'Hall', date: '2028-02-29', type: 'concert' }
 const festival = { ...concert, name: 'Open Air', venue: 'Park', type: 'festival' }
 const ticket = { eventId: 'show', price: 4.5 }
-const response = { id: 'a', ...ticket, event: concert }
+const response = { id: 'a', createdAt: null, ...ticket, event: concert }
+const time = new Timestamp(0, 123456789)
+const utc = '1970-01-01T00:00:00.123456789Z'
 const metadata = 'catalog_metadata/versions'
 
 function fixture() {
@@ -64,7 +68,7 @@ function fixture() {
 test('T6 list joins distinct event parents by ID after one shared artist lookup', async () => {
   const f = fixture()
   assert.deepEqual(await readRecords('tickets', undefined, undefined, f), [
-    response, { ...response, id: 'b', price: 0 }, { id: 'c', eventId: 'fest', price: 12, event: festival },
+    response, { ...response, id: 'b', price: 0 }, { id: 'c', createdAt: null, eventId: 'fest', price: 12, event: festival },
   ])
   assert.deepEqual(f.reads, [['tickets', undefined], ['events/show', 'events/fest'], ['artists/two', 'artists/one']])
 })
@@ -86,13 +90,50 @@ test('T6 detail returns the exact projection with the existing three reads', asy
   assert.deepEqual(f.reads, ['tickets/a', ['events/show'], ['artists/one']])
 })
 
-test('T6 POST only stores the submitted ticket and uses one transactional parent check', async () => {
+test('T3 only Admin timestamps produce UTC strings with all nine fractional digits', async () => {
+  assert.equal(formatCreatedAt(time), utc)
+  assert.equal(formatCreatedAt(new Timestamp(-1, 1)), '1969-12-31T23:59:59.000000001Z')
+  assert.equal(formatCreatedAt(new Timestamp(253402300799, 999999999)), '9999-12-31T23:59:59.999999999Z')
   const f = fixture()
+  for (const value of [null, undefined, utc, new Date(), { seconds: 0, nanoseconds: 123456789 }]) {
+    f.data['tickets/a'].createdAt = value
+    assert.deepEqual(await readRecords('tickets', 'a', undefined, f), response)
+  }
+  f.data['tickets/a'].createdAt = time
+  assert.deepEqual(await readRecords('tickets', 'a', undefined, f), { ...response, createdAt: utc })
+})
+
+test('T3 POST resolves only the timestamp after commit and retains the transaction projection', async () => {
+  const f = fixture()
+  f.db.runTransaction = async run => {
+    const result = await run(f.tx)
+    assert.deepEqual(f.reads, ['events/show', ['artists/one'], metadata])
+    f.data['tickets/new'] = { ...ticket, price: 99, createdAt: time }
+    f.data['events/show'].venue = 'Changed'
+    f.data[metadata].ticketsVersion = 10
+    return result
+  }
   const result = await writeRecord('tickets', 'POST', undefined, { ...ticket }, f)
-  assert.deepEqual(result, { record: { ...response, id: 'new' }, version: 5 })
-  assert.deepEqual(f.reads, ['events/show', ['artists/one'], metadata])
-  assert.deepEqual(f.writes[1], ['create', 'tickets/new', ticket])
+  assert.deepEqual(result, { record: { ...response, id: 'new', createdAt: utc }, version: 5 })
+  assert.deepEqual(f.reads, ['events/show', ['artists/one'], metadata, 'tickets/new'])
+  assert.deepEqual(f.writes[1], ['create', 'tickets/new', { ...ticket, createdAt: FieldValue.serverTimestamp() }])
   assert.equal(f.writes.length, 2)
+})
+
+test('T3 post-commit read failure, deletion or unresolved metadata never replays creation', async () => {
+  for (const value of [undefined, {}, { createdAt: 'invalid' }, new Error('private')]) {
+    const f = fixture()
+    Object.defineProperty(f.data, 'tickets/new', {
+      get() {
+        if (value instanceof Error) throw value
+        return value
+      }
+    })
+    await assert.rejects(writeRecord('tickets', 'POST', undefined, ticket, f),
+      value instanceof Error ? /private/ : /Unresolved creation timestamp/)
+    assert.deepEqual(f.reads, ['events/show', ['artists/one'], metadata, 'tickets/new'])
+    assert.deepEqual(f.writes.map(([op]) => op), ['set', 'create'])
+  }
 })
 
 test('T6 PATCH recomputes its summary inside each transaction attempt and writes only the change', async () => {
@@ -100,12 +141,16 @@ test('T6 PATCH recomputes its summary inside each transaction attempt and writes
   f.db.runTransaction = async run => {
     const first = await run(f.tx)
     assert.deepEqual(first.record.event, festival)
+    assert.equal(first.record.createdAt, null)
+    f.data['tickets/a'].createdAt = time
     f.data['events/fest'].venue = 'Garden'
     return run(f.tx)
   }
   const change = { eventId: 'fest' }
   const result = await writeRecord('tickets', 'PATCH', 'a', change, f)
-  assert.deepEqual(result, { record: { ...response, ...change, event: { ...festival, venue: 'Garden' } }, version: 5 })
+  assert.deepEqual(result, {
+    record: { ...response, createdAt: utc, ...change, event: { ...festival, venue: 'Garden' } }, version: 5
+  })
   const reads = ['tickets/a', 'events/fest', ['artists/two', 'artists/one'], metadata]
   assert.deepEqual(f.reads, [...reads, ...reads])
   assert.deepEqual(f.writes.filter(([op]) => op === 'update'), Array(2).fill(['update', 'tickets/a', change]))

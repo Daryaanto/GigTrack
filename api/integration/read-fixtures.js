@@ -56,7 +56,7 @@ export async function withReadFixtures(run) {
       const ref = db.collection(name).doc(id)
       await ref.create({ ...fields, id: 'spoofed', privateField: 'privateMarker' })
       created.push(ref)
-      return { id, ...fields }
+      return { id, createdAt: null, ...fields }
     }
 
     const artist = await create('artists', { name: 'Aria' }, 'Ș %2F ' + randomUUID())

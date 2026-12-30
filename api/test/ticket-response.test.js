@@ -28,6 +28,7 @@ function fixture() {
   const reads = []
   const writes = []
   const snapshot = path => ({
+    get: field => data[path]?.[field],
     id: path.split('/')[1], exists: !!data[path], data: () => data[path],
   })
   const get = ref => {
@@ -76,11 +77,12 @@ test('T6 list joins distinct event parents by ID after one shared artist lookup'
 test('T6 page projection excludes the lookahead and reuses a repeated parent', async () => {
   const f = fixture()
   delete f.data['events/fest']
-  const page = parsePage('tickets', undefined, '?page=1&limit=2')
+  const page = parsePage('tickets', undefined, '?page=1&limit=2&sort=price-desc')
   const result = await readRecords('tickets', undefined, page, f)
   assert.deepEqual(result.items, [response, { ...response, id: 'b', price: 0 }])
   assert.equal(result.pagination.hasMore, true)
-  assert.equal(parsePage('tickets', undefined, '?page=1&cursor=' + result.pagination.nextCursor).anchor.id, 'b')
+  const next = parsePage('tickets', undefined, '?page=1&sort=price-desc&cursor=' + result.pagination.nextCursor)
+  assert.deepEqual(next.anchor, { id: 'b', value: 0 })
   assert.deepEqual(f.reads, [['tickets', 3], ['events/show'], ['artists/one']])
 })
 

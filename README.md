@@ -100,11 +100,22 @@ The local Firestore emulator loads the repository rules. For cloud verification,
 
 ### Browsing Artists and Tickets
 
-Artists and Tickets load 20 records at a time in ascending document ID order. Scroll near the bottom or activate **Load More** with the keyboard. If a later request fails, the current rows stay visible. Choose **Retry loading more** to retry the same page. Leaving and reopening a list starts a fresh traversal.
+Artists and Tickets load 20 records at a time, newest first. Scroll near the bottom or activate **Load More** with the keyboard. If a later request fails, the current rows stay visible. Choose **Retry loading more** to retry the same page. Leaving and reopening a list starts a fresh traversal.
 
 Use `GET /api/artists?page=1&limit=20` or `GET /api/tickets?page=1&limit=20` with the same authorization header. The response contains `items` and `pagination`. While `pagination.hasMore` is true, append `&cursor=` and the URL-encoded `pagination.nextCursor` to the original request. Keep `page=1` on every request. The cursor identifies the last displayed document in that collection. The final page has `hasMore: false` and `nextCursor: null`.
 
-The optional integer `limit` defaults to 20 and accepts 1 through 100. Invalid, repeated or unsupported parameters and cursors from another collection return HTTP 400. Events and detail routes do not accept pagination. The Events view loads the complete list so changing sort criteria reorders every event locally. Dashboard and relationship selectors also use complete lists independently of how far you scrolled.
+The optional `sort` applies to the whole collection. For example, `GET /api/tickets?page=1&sort=price-asc&limit=20` starts with the lowest prices. Document IDs break ties in the same direction as the primary field.
+
+| Resource | Default | Other orders |
+| --- | --- | --- |
+| Artists | `newest` by descending creation time | `name-asc`, `name-desc` by case-sensitive UTF-8 bytes |
+| Tickets | `newest` by descending creation time | `price-asc`, `price-desc` by numeric price |
+
+Keep the collection and order unchanged when continuing. The optional integer `limit` defaults to 20 and can change between requests within 1–100. Invalid, repeated or unsupported parameters and malformed, mismatched or older ID-only cursors return HTTP 400. Start again without a cursor after changing order. Events and detail routes do not accept pagination. The Events view loads the complete list and uses an English collator for text. Dashboard and relationship selectors also use complete lists independently of how far you scrolled.
+
+Check [creation timestamp migration](#creation-timestamp-migration) before relying on newest pages. Firestore [omits documents missing the ordered field](https://firebase.google.com/docs/firestore/query-data/order-limit-data). There is no fallback scan. Records missing `createdAt` remain available through full reads and name or price order. A visible invalid order value produces a safe 500. Name ordering requires names within Firestore's [1,500 indexed UTF-8 bytes](https://firebase.google.com/docs/firestore/quotas). Longer names can be stored, but Firestore truncates indexed values and cannot guarantee correct ordering.
+
+Each page reads up to `limit + 1` documents, plus distinct referenced events and artists for visible tickets. The explicit document ID and field ordering can also incur [index entry read charges](https://firebase.google.com/docs/firestore/pricing). Pages use separate snapshots. Deleting the anchor still allows continuation, while concurrent edits can move records across page boundaries.
 
 Read errors have a single JSON field, for example `{"error":"Invalid ID"}` (400). A missing requested record returns 404 (`Record not found`). Invalid data, broken references, configuration or storage failures and the 10-second deadline return 500 (`Read failed`). Health remains available.
 
@@ -244,7 +255,7 @@ Stop manual services first. Use a disposable checkout with both packages install
 - `auth` checks token verification, spoofed roles, grants, revocation and token renewal.
 - `firestore-rules` checks 40 denials across anonymous, simulated signed-in, real regular and real admin clients at two path depths. The Admin smoke check reads a missing document independently of client rules.
 
-- `pagination` traverses Artists and Tickets in document ID order and verifies that deleting the last record of a page does not break continuation.
+- `pagination` traverses all six orders over 45 records per resource, including ties, empty and exact pages, changing limits and deleted anchors.
 
 Use the [complete test commands](work/done/infinite-scroll/pr.md#how-to-test) for the emulator suites, including transaction races, HTTP permissions, pagination and the separate offline seed check. Cloud seed tests use doubles only. See the [Task 12 test report](work/done/infinite-scroll/test-report.md) for browser checks and installation notes.
 

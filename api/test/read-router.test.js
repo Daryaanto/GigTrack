@@ -20,11 +20,17 @@ test('pagination authenticates first and preserves bare list reads', async t => 
   await check('/api/tickets?page=1&cursor=bad', 400, { error: 'Invalid pagination' })
   await check('/api/events?page=1&sort=id:asc', 400, { error: 'Invalid pagination' })
   await check('/api/events?page=1', 400, { error: 'Invalid pagination' })
+  for (const path of ['artists?sort=name-asc', 'artists/x?page=1&sort=newest', 'tickets?page=1&sort=name-desc',
+    'artists?page=1&sort=price-asc', 'artists?page=1&sort=newest&sort=newest']) {
+    await check('/api/' + path, 400, { error: 'Invalid pagination' })
+  }
   assert.equal(read.mock.callCount(), 0)
   await check('/api/artists?page=1', 200, result)
-  await check('/api/tickets?page=1&limit=100', 200, result, 'admin')
+  await check('/api/tickets?page=1&limit=100&sort=price-desc', 200, result, 'admin')
   await check('/api/events', 200, [])
   assert.equal(read.mock.calls[0].arguments[2].limit, 20)
+  assert.equal(read.mock.calls[0].arguments[2].sort, 'newest')
+  assert.equal(read.mock.calls[1].arguments[2].sort, 'price-desc')
   assert.equal(read.mock.calls[1].arguments[2].limit, 100)
   await check('/api/artists', 200, [])
   await check('/api/tickets', 200, [])

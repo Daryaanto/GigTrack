@@ -8,6 +8,8 @@ import { firebaseSettings } from '../src/firebase-admin.js'
 import { closeConnection, getConnection } from '../src/read-records.js'
 import { readerHeaders } from './auth-fixtures.js'
 import { getApps } from 'firebase-admin/app'
+import { Timestamp } from 'firebase-admin/firestore'
+import { formatCreatedAt } from '../src/record-values.js'
 
 const collections = ['artists', 'events', 'tickets']
 
@@ -54,9 +56,11 @@ export async function withReadFixtures(run) {
     async function create(name, fields, id = randomUUID()) {
       assert.ok(collections.includes(name))
       const ref = db.collection(name).doc(id)
-      await ref.create({ ...fields, id: 'spoofed', privateField: 'privateMarker' })
+      const data = { createdAt: new Timestamp(100, 123456000), ...fields }
+      if (data.createdAt === undefined) delete data.createdAt
+      await ref.create({ ...data, id: 'spoofed', privateField: 'privateMarker' })
       created.push(ref)
-      return { id, createdAt: null, ...fields }
+      return { id, ...fields, createdAt: formatCreatedAt(data.createdAt) }
     }
 
     const artist = await create('artists', { name: 'Aria' }, 'Ș %2F ' + randomUUID())

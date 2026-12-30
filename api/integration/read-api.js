@@ -32,7 +32,7 @@ test('cleanup runs after callback failure and leaves a fresh emulator for real H
     const page = await fetch(origin + '/api/tickets?page=1&limit=2', { headers, redirect: 'error' })
     assert.equal(page.status, 200)
     assert.deepEqual(await page.json(), {
-      items: records.tickets.toSorted((a, b) => Buffer.compare(Buffer.from(a.id), Buffer.from(b.id))),
+      items: records.tickets.toSorted((a, b) => Buffer.compare(Buffer.from(b.id), Buffer.from(a.id))),
       pagination: { hasMore: false, nextCursor: null },
     })
     await withIdentity(true, async admin => {
@@ -48,6 +48,24 @@ test('cleanup runs after callback failure and leaves a fresh emulator for real H
       for (const row of rows) await check(name, row.id, 200, row)
       await check(name, randomUUID(), 404, { error: 'Record not found' })
     }
+
+    async function artistPage(sort, status = 200) {
+      const response = await fetch(origin + '/api/artists?page=1&sort=' + sort, { headers, redirect: 'error' })
+      assert.equal(response.status, status)
+      const body = await response.json()
+      if (status === 500) assert.deepEqual(body, { error: 'Read failed' })
+      return body.items
+    }
+    const legacy = await create('artists', { name: '', createdAt: undefined })
+    await check('artists', legacy.id, 200, legacy)
+    assert.equal((await artistPage('newest')).length, artists.length)
+    assert.deepEqual((await artistPage('name-asc'))[0], legacy)
+    const malformed = await create('artists', { name: 'Old', createdAt: 'privateMarker' })
+    await check('artists', null, 200, [...artists, legacy, malformed])
+    await artistPage('newest', 500)
+    assert.equal((await artistPage('name-desc')).length, artists.length + 2)
+    await create('artists', { name: 'é'.repeat(751) })
+    await artistPage('name-asc', 500)
 
     async function invalid(name, fields) {
       const row = await create(name, fields)

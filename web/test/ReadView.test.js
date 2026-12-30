@@ -648,7 +648,7 @@ test.each([
   else calls[1].reject(new Error('private'))
   await settle()
   expect(main.querySelector('[role=alert]').textContent).toContain(message)
-  if (status === 500 || !status) expect(main.querySelector('a[href="/tickets"]')).toBeTruthy()
+  if (status === 500 || !status) expect(main.querySelector('.deletion a[href="/tickets"]')).toBeTruthy()
   expect(main.querySelector('dd').textContent).toBe(id)
   expect(main.textContent).not.toContain('deleted')
   expect(calls).toHaveLength(2)
@@ -744,12 +744,49 @@ test.each([
   await settle()
   const values = [...detail.main.querySelectorAll('dd')].map(node => node.textContent)
   expect(values.slice(0, fields.length)).toEqual(fields)
+  expect(detail.main.querySelectorAll('h1')).toHaveLength(1)
+  expect(detail.main.querySelector('h1').textContent).toBe(resource === 'tickets' ? row.event.name : row.name)
+  expect(detail.main.querySelector('a.back').getAttribute('href')).toBe(path)
+  expect(detail.main.querySelector('a[href$="/edit"]')).toBeNull()
   expect(detail.main.querySelector('button')).toBeNull()
+  expect(detail.calls).toHaveLength(1)
   if (resource === 'events') {
-    expect([...detail.main.querySelectorAll('a')].map(a => a.textContent)).toEqual(row.artistIds)
+    const artists = [...detail.main.querySelectorAll('.lineup a')]
+    expect(artists.map(a => a.textContent)).toEqual(row.artistIds)
+    expect(artists.map(a => a.getAttribute('href'))).toEqual(row.artistIds.map(id => '/artists/' + encodeURIComponent(id)))
+    expect(detail.main.querySelector('time').dateTime).toBe(row.date)
+  }
+  if (resource === 'tickets') {
+    expect(detail.main.querySelector('.stub a').getAttribute('href')).toBe('/events/' + row.eventId)
+    expect(detail.main.querySelector('.venue').textContent).toBe(row.event.venue)
+    expect(detail.main.querySelector('time').dateTime).toBe(row.event.date)
+    expect(detail.main.querySelector('.type').textContent.trim()).toBe(row.event.type)
+  } else {
+    expect(detail.main.querySelector('.artwork.detail.' + resource.slice(0, -1))).toBeTruthy()
   }
   expect(detail.main.querySelector('strong')).toBeNull()
 })
+
+test.each([['artists', artist], ['events', event], ['tickets', ticket]])(
+  'T4 %s detail keeps a return link while loading and after remote removal', async (resource, row) => {
+    const path = '/' + resource + '/' + encodeURIComponent(row.id)
+    const { main, calls, catalog } = await mount(path, true)
+    const back = main.querySelector('.back')
+    expect(back.getAttribute('href')).toBe('/' + resource)
+    expect(main.querySelectorAll('h1')).toHaveLength(1)
+    calls[0].resolve(response(row))
+    await settle()
+    expect(main.querySelector('a[href$="/edit"]').getAttribute('href')).toBe(path + '/edit')
+    expect(main.querySelector('.deletion button')).toBeTruthy()
+    catalog.invalidate(resource)
+    await settle()
+    calls[1].resolve(response(null, 404))
+    await settle()
+    expect(main.querySelector('.back')).toBe(back)
+    expect(main.querySelector('[role=status]').textContent).toBe('Record not found.')
+    expect(main.querySelectorAll('h1')).toHaveLength(1)
+    expect(main.querySelector('.deletion, a[href$="/edit"], dl')).toBeNull()
+  })
 
 test.each([
   ['/artists', [], 200, 'No artists yet.'],

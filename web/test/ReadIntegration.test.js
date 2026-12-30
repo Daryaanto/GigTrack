@@ -79,7 +79,8 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
     }
     function checkEvent(row) {
       expect(allText('dd').slice(0, 5)).toEqual([row.id, row.name, row.type, row.date, row.venue])
-      expect(allText('main a')).toEqual(row.artistIds)
+      expect(allText('main .lineup a')).toEqual(row.artistIds)
+      expect(host.querySelector('main a.back').getAttribute('href')).toBe('/events')
     }
 
     let expectedToken = await auth.token()
@@ -215,6 +216,9 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
       const ticketPath = '/tickets/' + encodeURIComponent(tickets[0].id)
       await click('main a[href="' + ticketPath + '"]', ticketLabel(tickets[0]), ticketPath, 'main dl')
       expect(allText('dd')).toEqual([tickets[0].id, events[0].id, String(tickets[0].price)])
+      expect(host.querySelector('main h1').textContent).toBe(ticketLabel(tickets[0]))
+      expect(host.querySelector('main .venue').textContent).toBe(events[0].venue)
+      expect(host.querySelector('main time').dateTime).toBe(events[0].date)
       await detail('events', events[0], tickets[0].eventId)
       checkEvent(events[0])
       await detail('artists', artists[0], artists[0].id)

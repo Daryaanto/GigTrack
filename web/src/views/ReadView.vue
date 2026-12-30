@@ -1,10 +1,11 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Plus } from 'lucide-vue-next'
+import { ArrowLeft, Pencil, Plus } from 'lucide-vue-next'
 import ArtistCard from '../components/ArtistCard.vue'
 import EventCard from '../components/EventCard.vue'
 import TicketCard from '../components/TicketCard.vue'
+import RecordDetail from '../components/RecordDetail.vue'
 import ReadState from '../components/ReadState.vue'
 import '../styles/catalog.css'
 import { enabledResources } from '../catalogForm.js'
@@ -57,10 +58,6 @@ watch([() => auth.generation, () => auth.admin, () => auth.rolePending],
     }
   })
 
-function detail(resource, id) {
-  return { name: resource + '-detail', params: { id } }
-}
-
 // Keep the operation here while the confirmation unmounts on refresh or invalidation.
 async function remove(id) {
   if (!canManage.value || catalog.pending || saving.value || id !== props.id || record.value?.id !== id) return
@@ -89,35 +86,34 @@ async function remove(id) {
         <Plus aria-hidden="true" :size="18" />Add {{ titles[resource].slice(0, -1) }}
       </RouterLink>
     </header>
-    <h1 v-else>{{ titles[resource].slice(0, -1) + ' details' }}</h1>
+    <template v-else>
+      <div class="detail-actions actions">
+        <RouterLink class="back" :to="{ name: resource }">
+          <ArrowLeft :size="18" aria-hidden="true" />Back to {{ titles[resource] }}
+        </RouterLink>
+        <RouterLink v-if="canManage && !busy && !confirmed && state.kind === 'detail' && failureKind !== 'missing'"
+          class="button" :to="{ name: resource + '-edit', params: { id } }">
+          <Pencil :size="16" aria-hidden="true" />Edit {{ titles[resource].slice(0, -1) }}
+        </RouterLink>
+        <DeleteRecord v-if="canManage && !confirmed && state.kind === 'detail' && failureKind !== 'missing' && (deletingHere || !busy)"
+          :key="route.fullPath" :resource="resource" :record="record" :pending="deletingHere" :error="error"
+          :uncertain="uncertain" @confirm="remove" @clear="clearError" />
+      </div>
+      <h1 v-if="state.kind !== 'detail'">{{ titles[resource].slice(0, -1) }} details</h1>
+    </template>
     <div v-if="canManage && notice" class="notice">
       <span role="status">{{ notice }}</span>
       <button type="button" @click="notice = undefined">Dismiss</button>
     </div>
-    <template v-if="canManage && confirmed">
-      <p role="status">{{ confirmed }}</p>
-      <RouterLink :to="{ name: resource }">Back to {{ titles[resource] }}</RouterLink>
-    </template>
+    <p v-if="canManage && confirmed" role="status">{{ confirmed }}</p>
     <p v-if="canManage && busy && !deletingHere" role="status">Waiting for the previous change to finish...</p>
     <p v-if="canManage && deletingHere && state.kind !== 'detail'" role="status">Deleting…</p>
-    <RouterLink v-if="canManage && !busy && !confirmed && state.kind === 'detail' && failureKind !== 'missing'" :to="{ name: resource + '-edit', params: { id } }">
-      Edit {{ titles[resource].slice(0, -1) }}
-    </RouterLink>
-    <template v-if="canManage && failureKind === 'missing' && state.kind !== 'missing'">
-      <p role="alert">{{ error }}</p>
-      <RouterLink :to="{ name: resource }">Back to {{ titles[resource] }}</RouterLink>
-    </template>
-    <DeleteRecord v-else-if="canManage && !confirmed && state.kind === 'detail' && (deletingHere || !busy)"
-      :key="route.fullPath" :resource="resource" :record="record" :pending="deletingHere" :error="error"
-      :uncertain="uncertain" @confirm="remove" @clear="clearError" />
+    <p v-if="canManage && failureKind === 'missing' && state.kind !== 'missing'" role="alert">{{ error }}</p>
     <EventSortControls v-if="resource === 'events' && id === undefined && state.kind === 'list'" />
     <p v-if="state.refreshing" role="status">Refreshing {{ resource }}…</p>
     <ReadState v-if="state.kind === 'loading'" kind="loading" message="Loading…"
       :variant="id === undefined ? 'grid' : 'detail'" />
-    <template v-else-if="state.kind === 'missing'">
-      <p role="status">Record not found.</p>
-      <RouterLink :to="{ name: resource }">Back to {{ titles[resource] }}</RouterLink>
-    </template>
+    <ReadState v-else-if="state.kind === 'missing'" kind="empty" message="Record not found." />
     <ReadState v-else-if="state.kind === 'session'" kind="error"
       message="Could not verify your session. Sign out and sign in again." />
     <ReadState v-else-if="state.kind === 'error'" kind="error"
@@ -147,37 +143,7 @@ async function remove(id) {
         </button>
       </div>
     </template>
-    <dl v-else>
-      <dt>ID</dt>
-      <dd>{{ record.id }}</dd>
-      <template v-if="resource !== 'tickets'">
-        <dt>Name</dt>
-        <dd>{{ record.name }}</dd>
-      </template>
-      <template v-if="resource === 'events'">
-        <dt>Type</dt>
-        <dd>{{ record.type }}</dd>
-        <dt>Date</dt>
-        <dd>{{ record.date }}</dd>
-        <dt>Venue</dt>
-        <dd>{{ record.venue }}</dd>
-        <dt>Artists</dt>
-        <dd>
-          <ul v-if="record.artistIds.length">
-            <li v-for="(artistId, index) in record.artistIds" :key="index">
-              <RouterLink :to="detail('artists', artistId)">{{ artistId }}</RouterLink>
-            </li>
-          </ul>
-          <span v-else>None</span>
-        </dd>
-      </template>
-      <template v-if="resource === 'tickets'">
-        <dt>Event</dt>
-        <dd><RouterLink :to="detail('events', record.eventId)">{{ record.eventId }}</RouterLink></dd>
-        <dt>Price</dt>
-        <dd>{{ record.price }}</dd>
-      </template>
-    </dl>
+    <RecordDetail v-else :resource="resource" :record="record" />
   </section>
 </template>
 
@@ -201,21 +167,22 @@ async function remove(id) {
   cursor: pointer;
 }
 
-section {
-  overflow-wrap: anywhere;
+.detail-actions { margin-bottom: var(--space-5); }
+.detail-actions .back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  margin-right: auto;
+  font-weight: 600;
+  text-decoration: none;
 }
-
-.detail-view > a, dd a {
-  color: inherit;
-}
-
-dt {
-  margin-top: 1rem;
-  font-weight: bold;
-}
-
-dd {
-  margin: 0.25rem 0;
-  white-space: pre-wrap;
+.back:hover { text-decoration: underline; }
+.detail-actions :deep(.deletion) { margin: 0; max-width: 100%; }
+.detail-actions :deep(.deletion > button) {
+  min-height: 2.75rem;
+  margin: 0;
+  color: var(--error);
+  border-radius: var(--radius);
 }
 </style>

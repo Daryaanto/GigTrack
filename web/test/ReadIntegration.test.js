@@ -90,12 +90,12 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
     let hold = false
     let held
     const subscribe = transport.subscribeCatalog
-    const spy = vi.spyOn(transport, 'subscribeCatalog').mockImplementation((receive, failed) =>
+    const spy = vi.spyOn(transport, 'subscribeCatalog').mockImplementation((receive, failed, cached) =>
       subscribe(versions => {
         snapshots.push(versions)
         if (hold) held = () => receive(versions)
         else receive(versions)
-      }, failed))
+      }, failed, cached))
     function holdDeletion(value) {
       hold = value
       if (!hold) {

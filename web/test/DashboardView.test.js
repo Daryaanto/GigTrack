@@ -8,8 +8,10 @@ import { createAppRouter } from '../src/router.js'
 import { useAuthStore } from '../src/stores/auth.js'
 import { useCatalogStore } from '../src/stores/catalog.js'
 
+let live
 vi.mock('../src/firebase-catalog.js', () => ({
-  subscribeCatalog(receive) {
+  subscribeCatalog(receive, failed, cached) {
+    live = { receive, failed, cached }
     receive({ artists: 0, events: 0, tickets: 0 })
     return () => {}
   }
@@ -74,6 +76,26 @@ async function open(account = reader, data = {}) {
   const text = selector => [...main.querySelectorAll(selector)].map(node => node.textContent)
   return { router, calls, host, main, text, catalog: useCatalogStore(pinia) }
 }
+
+test('T3 dashboard reflects live metadata, failure, retry and logout without extra reads', async () => {
+  const { host, calls } = await open()
+  const status = () => host.querySelector('.feedback [role=status]')
+  expect(status().textContent).toContain('Live updates connected')
+  live.cached()
+  await nextTick()
+  expect(status().textContent).toContain('Connecting to live updates')
+  expect(status().querySelector('button')).toBeNull()
+  live.failed()
+  await nextTick()
+  expect(status().textContent).toContain('Live updates unavailable')
+  status().querySelector('button').click()
+  await nextTick()
+  expect(status().textContent).toContain('Live updates connected')
+  expect(calls).toHaveLength(3)
+  await identify(null)
+  await nextTick()
+  expect(status()).toBeNull()
+})
 
 test('T2 guest has no dashboard reads or navigation and returns after login', async () => {
   const { host, router, calls, main } = await open(null)

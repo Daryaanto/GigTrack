@@ -12,7 +12,8 @@ export const useCatalogStore = defineStore('catalog', () => {
   const sortCriteria = shallowRef(defaultEventSortCriteria)
   const eventSort = computed(() => sortCriteria.value)
   const pending = ref(false)
-  const unavailable = ref(false)
+  const liveStatus = ref('stopped')
+  const unavailable = computed(() => liveStatus.value === 'unavailable')
   let realtime
   let operation
   let notice
@@ -45,7 +46,7 @@ export const useCatalogStore = defineStore('catalog', () => {
     const previous = realtime
     realtime = undefined
     previous?.dispose()
-    unavailable.value = false
+    liveStatus.value = 'stopped'
   }
 
   function startRealtime() {
@@ -55,7 +56,7 @@ export const useCatalogStore = defineStore('catalog', () => {
       const uid = auth.user.uid
       const session = catalogRealtime(
         () => realtime === session && auth.generation === generation && auth.user?.uid === uid,
-        invalidate, value => { unavailable.value = value })
+        invalidate, value => { liveStatus.value = value })
       realtime = session
     }
     realtime.attach()
@@ -171,6 +172,6 @@ export const useCatalogStore = defineStore('catalog', () => {
 
   return {
     revision, eventSort, setEventSort, resetEventSort, pending, load, loadPage, create, update, remove,
-    invalidate, announce, takeNotice, discardNotice, startRealtime, stopRealtime, unavailable,
+    invalidate, announce, takeNotice, discardNotice, startRealtime, stopRealtime, liveStatus, unavailable,
   }
 })

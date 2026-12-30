@@ -56,6 +56,60 @@ function mountReader() {
   return host
 }
 
+test('T3 cached metadata clears confirmation without releasing reads or changing counters', async () => {
+  expect(catalog.liveStatus).toBe('stopped')
+  catalog.startRealtime()
+  mountReader()
+  const cached = subscribeCatalog.mock.calls[0][2]
+  expect(catalog.liveStatus).toBe('connecting')
+  cached()
+  await advance(249)
+  expect(apiGet).not.toHaveBeenCalled()
+  await advance(1)
+  expect(apiGet).toHaveBeenCalledOnce()
+  expect(catalog.liveStatus).toBe('connecting')
+  snapshot()
+  expect(catalog.liveStatus).toBe('confirmed')
+  cached()
+  expect(catalog.liveStatus).toBe('connecting')
+  snapshot()
+  expect(catalog.liveStatus).toBe('confirmed')
+  await advance(500)
+  expect(catalog.revision).toEqual({ artists: 0, events: 0, tickets: 0 })
+  expect(apiGet).toHaveBeenCalledOnce()
+  expect(subscribeCatalog).toHaveBeenCalledOnce()
+})
+
+test('T3 only the current listener can confirm or clear the connection after retry or stop', () => {
+  catalog.startRealtime()
+  const [, fail, cached] = subscribeCatalog.mock.calls[0]
+  snapshot()
+  fail()
+  expect(catalog.liveStatus).toBe('unavailable')
+  snapshot()
+  cached()
+  expect(catalog.unavailable).toBe(true)
+  catalog.startRealtime()
+  expect(catalog.liveStatus).toBe('connecting')
+  snapshot()
+  expect(catalog.liveStatus).toBe('connecting')
+  snapshot(0, 0, 0, 1)
+  fail()
+  cached()
+  expect(catalog.liveStatus).toBe('confirmed')
+  auth.generation++
+  expect(catalog.liveStatus).toBe('stopped')
+  snapshot(1, 0, 0, 1)
+  expect(catalog.liveStatus).toBe('stopped')
+  catalog.startRealtime()
+  snapshot(0, 0, 0, 2)
+  expect(catalog.liveStatus).toBe('confirmed')
+  catalog.stopRealtime()
+  subscribeCatalog.mock.calls[2][2]()
+  expect(catalog.liveStatus).toBe('stopped')
+  expect(catalog.unavailable).toBe(false)
+})
+
 test('T3 timely baseline releases one GET, then bursts coalesce in a fixed window', async () => {
   catalog.startRealtime()
   const host = mountReader()

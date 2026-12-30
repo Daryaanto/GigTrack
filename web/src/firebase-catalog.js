@@ -3,7 +3,7 @@ import { browserAuth } from './firebase-auth.js'
 
 const connected = new WeakSet()
 
-export function subscribeCatalog(receive, failed) {
+export function subscribeCatalog(receive, failed, unconfirmed) {
   const auth = browserAuth()
   const db = getFirestore(auth.app)
   if (auth.emulatorConfig && !connected.has(db)) {
@@ -12,7 +12,10 @@ export function subscribeCatalog(receive, failed) {
   }
   const ref = doc(db, 'catalog_metadata/versions')
   return onSnapshot(ref, { includeMetadataChanges: true }, snapshot => {
-    if (snapshot.metadata.fromCache) return
+    if (snapshot.metadata.fromCache !== false || snapshot.metadata.hasPendingWrites) {
+      unconfirmed?.()
+      return
+    }
     const data = snapshot.data() ?? {}
     const versions = { artists: 0, events: 0, tickets: 0 }
     for (const resource of Object.keys(versions)) {

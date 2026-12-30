@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth.js'
 import { accessRedirect } from './router.js'
 import AppNavbar from './components/AppNavbar.vue'
+import LiveStatus from './components/LiveStatus.vue'
 import BrandMark from './components/BrandMark.vue'
 
 const store = useThemeStore()
@@ -61,10 +62,7 @@ watch(() => [route.fullPath, auth.ready, auth.signedIn, auth.rolePending, auth.a
     <AppNavbar />
     <div v-if="auth.signedIn" class="feedback container">
       <span v-if="auth.error === 'auth-failed'" role="alert">Could not sign out. Try again.</span>
-      <span v-if="catalog.unavailable" role="status">
-        Live updates unavailable.
-        <button class="button" type="button" @click="catalog.startRealtime">Retry live updates</button>
-      </span>
+      <LiveStatus v-if="route.name === 'dashboard' || catalog.unavailable" />
     </div>
     <main class="container" id="main" tabindex="-1">
       <RouterView v-if="visible" :key="formKey ?? (route.meta.requiresAuth ? auth.generation : undefined)" />

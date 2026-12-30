@@ -35,6 +35,25 @@ test.each([true, false])('T3 shares the Auth app and configures the emulator onc
   } else expect(sdk.connectFirestoreEmulator).not.toHaveBeenCalled()
 })
 
+test('T3 signals unconfirmed metadata without reading local data or reporting a failure', () => {
+  sdk.browserAuth.mockReturnValue({ app: {} })
+  const receive = vi.fn()
+  const failed = vi.fn()
+  const unconfirmed = vi.fn()
+  subscribeCatalog(receive, failed, unconfirmed)
+  const data = vi.fn()
+  const emit = sdk.onSnapshot.mock.calls[0][2]
+  emit({ metadata: { fromCache: true }, data })
+  emit({ metadata: { fromCache: false, hasPendingWrites: true }, data })
+  expect(data).not.toHaveBeenCalled()
+  expect(unconfirmed).toHaveBeenCalledTimes(2)
+  expect(receive).not.toHaveBeenCalled()
+  expect(failed).not.toHaveBeenCalled()
+  emit({ metadata: { fromCache: false }, data: () => ({ artistsVersion: -1 }) })
+  expect(failed).toHaveBeenCalledOnce()
+  expect(receive).not.toHaveBeenCalled()
+})
+
 test('T3 ignores cache, accepts absent fields and rejects malformed counters without forwarding data', () => {
   sdk.browserAuth.mockReturnValue({ app: {} })
   const receive = vi.fn()

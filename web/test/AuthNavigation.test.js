@@ -402,6 +402,25 @@ test('signed-in users leave guest routes only for known internal protected desti
   expect(router.currentRoute.value.fullPath).toBe('/events/abc%20def')
 })
 
+test('administrator verification announces the pending check and aborts on unmount', async () => {
+  sdk.browserAuth.mockReturnValue({ currentUser: { uid: 'admin' } })
+  sdk.getIdTokenResult.mockResolvedValue({ claims: { admin: true } })
+  sdk.getIdToken.mockResolvedValue('admin-token')
+  const pending = Promise.withResolvers()
+  const request = vi.fn(() => pending.promise)
+  vi.stubGlobal('fetch', request)
+  const { router, mount, host, unmount } = navigation()
+  await router.push('/admin')
+  mount()
+  await vi.waitFor(() => expect(request).toHaveBeenCalledOnce())
+  expect(host.querySelector('main [role=status]').textContent).toContain('Checking administrator')
+  const signal = request.mock.calls[0][1].signal
+  expect(signal.aborted).toBe(false)
+  unmount()
+  expect(signal.aborted).toBe(true)
+  pending.resolve(Response.json({ admin: true }))
+})
+
 test('admin guard waits for restored claims and mounted access ends on role loss', async () => {
   const client = { currentUser: { uid: 'admin', email: 'admin@example.test' } }
   sdk.browserAuth.mockReturnValue(client)

@@ -1,6 +1,8 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { Save, Shield } from 'lucide-vue-next'
+import ReadState from '../components/ReadState.vue'
 import { useAuthStore } from '../stores/auth.js'
 import { useCatalogStore } from '../stores/catalog.js'
 import { editable, fieldErrors, submission } from '../catalogForm.js'
@@ -13,6 +15,11 @@ const props = defineProps({ resource: { type: String, required: true }, id: Stri
 const { resource, id } = props
 const editing = id !== undefined
 const title = { artists: 'Artist', events: 'Event', tickets: 'Ticket' }[resource]
+const guidance = {
+  artists: 'Use the name that should appear in the artist catalog.',
+  events: 'Enter the show details and choose the performing artists.',
+  tickets: 'Choose the event and enter the listed ticket price.',
+}[resource]
 const refresh = ref(0)
 const parent = { events: 'artists', tickets: 'events' }[resource]
 const options = parent ? useRead({ resource: parent }, refresh) : null
@@ -102,23 +109,29 @@ async function save() {
 </script>
 
 <template>
-  <section v-if="auth.ready && auth.signedIn && auth.admin && !auth.rolePending">
-    <h1>{{ editing ? 'Edit' : 'Add' }} {{ title }}</h1>
+  <section v-if="auth.ready && auth.signedIn && auth.admin && !auth.rolePending"
+    class="editor" aria-labelledby="editor-title">
+    <header>
+      <span class="role"><Shield :size="16" aria-hidden="true" />Administrator</span>
+      <h1 id="editor-title">{{ editing ? 'Edit' : 'Add' }} {{ title }}</h1>
+      <p class="muted">{{ guidance }}</p>
+    </header>
     <template v-if="confirmed">
       <p role="status">{{ confirmed }}</p>
       <RouterLink :to="{ name: resource }">Back to {{ title }}s</RouterLink>
     </template>
     <template v-else-if="!draft || failureKind === 'missing'">
       <p v-if="failureKind === 'missing'" role="alert">{{ error }}</p>
-      <p v-else-if="state.kind === 'loading'" role="status">Loading {{ title.toLowerCase() }}…</p>
+      <ReadState v-else-if="state.kind === 'loading'" variant="compact" kind="loading"
+        :message="'Loading ' + title.toLowerCase() + '…'" />
       <p v-else-if="state.kind === 'missing'" role="alert">Record not found.</p>
       <template v-else>
         <p role="alert">{{ state.kind === 'session' ? 'Sign out and sign in again.' : 'Could not load record.' }}</p>
-        <button type="button" @click="retry++">Retry</button>
+        <button class="button" type="button" @click="retry++">Retry</button>
       </template>
       <RouterLink :to="{ name: resource }">Back to {{ title }}s</RouterLink>
     </template>
-    <form v-else ref="form" novalidate @input="checkInput" @submit.prevent="save">
+    <form v-else ref="form" novalidate aria-labelledby="editor-title" @input="checkInput" @submit.prevent="save">
       <p v-if="submitted && Object.keys(errors).length" ref="summary" tabindex="-1" role="alert">
         Check the highlighted fields. {{ Object.values(errors)[0] }}
       </p>
@@ -127,11 +140,13 @@ async function save() {
         <p v-else-if="state.refreshing || state.kind === 'loading'" role="status">Refreshing record…</p>
         <template v-else>
           <p role="alert">{{ state.kind === 'session' ? 'Sign out and sign in again.' : 'Could not load record.' }}</p>
-          <button type="button" @click="retry++">Retry</button>
+          <button class="button" type="button" @click="retry++">Retry</button>
         </template>
         <RouterLink :to="{ name: resource }">Back to {{ title }}s</RouterLink>
       </template>
       <fieldset :aria-busy="locked" :disabled="locked">
+        <legend>{{ title }} details</legend>
+        <small class="muted">Fields marked <span class="required">*</span> are required.</small>
         <TicketFields v-if="resource === 'tickets'" :draft="draft" :options="options"
             :errors="errors" @touch="touch" @retry="refresh++" />
         <template v-else>
@@ -146,8 +161,10 @@ async function save() {
         <p v-if="noChanges" role="alert">No changes to save.</p>
         <div class="actions">
           <!-- Keep focus on the field until click so blur feedback cannot move the pointer target. -->
-          <button type="submit" :disabled="choicesMissing" @mousedown.left.prevent>Save</button>
-          <button type="button" @mousedown.left.prevent @click="cancel">Cancel</button>
+          <button class="button primary" type="submit" :disabled="choicesMissing" @mousedown.left.prevent>
+            <Save :size="18" aria-hidden="true" /><span>Save</span>
+          </button>
+          <button class="button" type="button" @mousedown.left.prevent @click="cancel">Cancel</button>
         </div>
       </fieldset>
       <p v-if="saving" role="status">Saving…</p>
@@ -162,33 +179,70 @@ async function save() {
 </template>
 
 <style scoped>
-section { max-width: 36rem; overflow-wrap: anywhere; }
-/* Allow the last row to scroll above the fixed, wrapping Firebase Auth notice. */
-body:has(> .firebase-emulator-warning) section {
-  padding-bottom: 4rem;
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  max-width: 46rem;
+  margin: var(--space-4) auto;
 }
+.role {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--accent);
+  font-weight: 600;
+  font-size: var(--small);
+}
+h1 { margin: var(--space-2) 0; }
+p { margin: 0; }
+.editor > a, .editor > button { justify-self: start; }
+form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: clamp(var(--space-4), 4vw, var(--space-8));
+  background: var(--surface);
+  border-radius: var(--card-radius);
+  box-shadow: var(--shadow);
+}
+fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+legend { padding: 0; font: 700 var(--card-title)/1.4 var(--font-display); }
+small { margin-block: var(--space-1); }
+fieldset :deep(label) { margin-top: var(--space-3); font-size: var(--small); }
+.required, fieldset :deep(label:has(+ :required)::after) { color: var(--secondary); }
+fieldset :deep(label:has(+ :required)::after) { content: " *"; }
+fieldset :deep(input), fieldset :deep(select) { width: 100%; background-color: var(--background); }
+fieldset :deep(.field-error) {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--small);
+  font-weight: 600;
+}
+.editor :deep([role="alert"]) {
+  margin: 0;
+  padding: var(--space-3);
+  border-inline-start: var(--space-1) solid;
+  color: var(--error);
+  background: var(--background);
+  border-radius: var(--radius);
+}
+.actions {
+  padding-top: var(--space-5);
+  margin-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 30rem) {
+  .actions button { flex: 1 1 auto; }
+}
+/* Keep the actions above the fixed local emulator notice. */
+body:has(> .firebase-emulator-warning) .editor { padding-bottom: 4rem; }
 body:has(> .firebase-emulator-warning) .actions button { scroll-margin-bottom: 4rem; }
-fieldset { display: grid; gap: .75rem; min-width: 0; border: 0; margin: 0; padding: 0; }
-fieldset:disabled { opacity: .7; }
-.actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .5rem; }
-a, button { color: inherit; }
-section :deep(button) { font: inherit; color: inherit; padding: .55rem 1rem; border: 1px solid; border-radius: .3rem; background: transparent; cursor: pointer; }
-section :deep(button:disabled) { opacity: .65; cursor: default; }
-button[type="submit"] { background: #2453af; color: white; border-color: #709aff; }
-form :deep(input), form :deep(select) {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  padding: .6rem;
-  border: 1px solid;
-  border-radius: .3rem;
-  font: inherit;
-  color: inherit;
-  background: transparent;
-}
-[data-theme="dark"] section { color-scheme: dark; }
-form :deep(.field-error) { margin: -.4rem 0 0; font-weight: 600; }
-form :deep([aria-invalid="true"]) { border: 2px solid #ad2539; }
-[data-theme="dark"] form :deep([aria-invalid="true"]) { border-color: #ff9aab; }
-form :deep(:focus-visible) { outline: 3px solid currentColor; outline-offset: 3px; }
 </style>

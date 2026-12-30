@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 import { runCloudSeed } from '../scripts/seed-cloud.js'
 import { generateData, parseOptions } from '../scripts/seed-data.js'
 
@@ -81,6 +82,27 @@ test('T5 dry run reads deterministic paths only and late conflict prevents every
   assert.equal((await f.run(write)).status, 'failure')
   assert.equal(f.batches.length, 0)
   assert.equal(f.closes, 3)
+})
+
+test('T2 cloud seed preserves migrated and legacy rows and rejects additional fields', async () => {
+  const f = fixture()
+  assert.equal((await f.run(write)).confirmedWrites, 10)
+  for (const path of f.reads) {
+    assert.ok(FieldValue.serverTimestamp().isEqual(f.docs.get(path).createdAt))
+  }
+  const time = new Timestamp(123, 456)
+  const artist = f.docs.get(f.reads[0])
+  const ticket = f.docs.get(f.reads.at(-1))
+  artist.createdAt = time
+  delete ticket.createdAt
+  const again = await f.run(write)
+  assert.deepEqual(again.skipped, { artists: 2, events: 3, tickets: 5 })
+  assert.equal(artist.createdAt, time)
+  assert.ok(!Object.hasOwn(ticket, 'createdAt'))
+  artist.extra = true
+  f.docs.delete(f.reads[1])
+  assert.equal((await f.run(write)).conflicts, 1)
+  assert.equal(f.batches.length, 3)
 })
 
 test('T5 partial default run resumes parent first and a third run creates nothing', async () => {

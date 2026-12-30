@@ -1,4 +1,4 @@
-import { isDeepStrictEqual } from 'node:util'
+import { createSeedRecord, matchesSeed } from './seed-metadata.js'
 import { openFirestore, requireEmulator } from '../src/firestore.js'
 import { validateData } from './seed-data.js'
 
@@ -34,7 +34,7 @@ async function preflight(db, rows, progress, operation) {
         const snapshot = byPath.get(ref.path)
         if (!snapshot) throw new Error('Incomplete seed read')
         if (snapshot.exists === false) pending[name].push({ ref, data })
-        else if (isDeepStrictEqual(snapshot.data(), data)) progress.skipped[name]++
+        else if (matchesSeed(snapshot.data(), data)) progress.skipped[name]++
         else {
           progress.stage = 'conflict'
           progress.conflict = name + '/' + id
@@ -51,7 +51,7 @@ async function createMissing(db, pending, progress, operation) {
     for (const group of chunks(pending[name])) {
       await operation('commit', async () => {
         const batch = db.batch()
-        for (const { ref, data } of group) batch.create(ref, data)
+        for (const { ref, data } of group) createSeedRecord(batch, ref, data)
         await batch.commit()
       })
       progress.created[name] += group.length

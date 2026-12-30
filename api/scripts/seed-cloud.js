@@ -1,6 +1,6 @@
 
 import { pathToFileURL } from 'node:url'
-import { isDeepStrictEqual } from 'node:util'
+import { createSeedRecord, matchesSeed } from './seed-metadata.js'
 import { generateData, parseOptions, validateData } from './seed-data.js'
 import {
   firebaseSettings,
@@ -77,7 +77,7 @@ async function main(args, env, summary, open, log) {
 
         if (!snapshot.exists) {
           pending[name].push({ ref, data })
-        } else if (isDeepStrictEqual(snapshot.data(), data)) {
+        } else if (matchesSeed(snapshot.data(), data)) {
           summary.skipped[name]++
         } else {
           summary.conflicts++
@@ -107,7 +107,7 @@ async function main(args, env, summary, open, log) {
       const batch = db.batch()
 
       for (const { ref, data } of group) {
-        batch.create(ref, data)
+        createSeedRecord(batch, ref, data)
       }
 
       await batch.commit()

@@ -204,7 +204,9 @@ npm --prefix api run seed -- --artists 4 --events 8 --tickets 16 --seed 17 --ref
 | `--seed` | 42 | Decimal integer from 0 to 4,294,967,295 |
 | `--reference-date` | `2026-12-24` | Valid UTC calendar date in `YYYY-MM-DD` format |
 
-On a fresh emulator, the defaults create 1,000 records in four batches of 100, 300, 500 and 100. The CLI writes one JSON summary with requested, generated, created and skipped counts, event type totals and confirmed writes and batches. Identical options reproduce the same IDs and data. A successful repeat skips all 1,000 records. Changing any count, the seed or the reference date creates a separate dataset, so the lists can grow across runs.
+On a fresh emulator, the defaults create 1,000 records in four batches of 100, 300, 500 and 100. The CLI writes one JSON summary with requested, generated, created and skipped counts, event type totals and confirmed writes and batches. Identical options reproduce the same IDs and business data. A successful repeat skips all 1,000 records. Changing any count, the seed or the reference date creates a separate dataset, so the lists can grow across runs.
+
+Both seed commands add a Firestore server timestamp in `createdAt` on creation. Records in a batch can share a timestamp. Matching ignores only the stored top-level `createdAt`. Reruns preserve existing timestamps and leave missing timestamps absent. Any other extra field or business difference is a conflict.
 
 The seed command validates records and checks all intended paths before writing. It skips exact matches and exits with an error on conflicting data, including the conflicting path in the summary. It creates missing records without overwriting existing documents. An interrupted or unconfirmed write can leave some records in the emulator. Rerun with identical options to check existing records and fill any gaps. Avoid concurrent edits to parent records during seeding.
 
@@ -246,6 +248,19 @@ Use the [complete test commands](work/done/infinite-scroll/pr.md#how-to-test) fo
 Cloud operations require explicit student authorization, including console, IAM, billing, deployment and smoke checks. For an approved project, prefer Spark where supported, enable Email/Password, check authorized domains and use HTTPS. Create production-mode Firestore in the student-selected location and use the repository's `firestore.rules`, which grants only authenticated reads of the versions document.
 
 Remove emulator variables and project aliases. Set `FIREBASE_MODE` and `VITE_FIREBASE_MODE` to `cloud` and both `FIREBASE_PROJECT_ID` and `VITE_FIREBASE_PROJECT_ID` to the same real project ID. Match `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_APP_ID` and `VITE_FIREBASE_AUTH_DOMAIN` (`<project-id>.firebaseapp.com`) to that project's web app. Vite embeds these public values in the bundle. Keep Application Default Credentials on the backend outside source control. Cloud role changes require separate approval of the project, UID and operation and matching `--project` and `--confirm-cloud` values.
+
+### Creation timestamp migration
+
+The student reports completing the cloud migration. This has not been independently verified. **Do not rerun it on that project.** The following syntax documents the cloud-only CLI for separately authorized maintenance. It requires validated cloud settings and accepts exactly one of these forms from the repository root.
+
+```powershell
+node --env-file=api/.env api/scripts/backfill-created-at.js --dry-run
+node --env-file=api/.env api/scripts/backfill-created-at.js --confirm-cloud '<approved-project-id>'
+```
+
+Even a dry run reads every artist, event and ticket and can incur read charges. Check the target and counts before considering writes. The confirmation must match `FIREBASE_PROJECT_ID`. Each update copies the document's Firestore creation time into a missing `createdAt`, preserving IDs and business fields. Any existing value, including null, is skipped.
+
+Pause concurrent edits during maintenance. A change or deletion after the scan fails the update precondition and aborts that batch. Earlier batches of up to 400 can remain committed. Check the exit code even after a success summary because cleanup can fail. On failure, verify the target, inspect partial results and resolve concurrent changes or missing metadata. For an authorized incomplete migration, review a fresh dry run before resuming. Reload clients after maintenance because these writes bypass live notifications.
 
 ### Optional cloud seed maintenance
 

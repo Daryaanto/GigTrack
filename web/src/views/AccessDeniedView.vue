@@ -1,13 +1,16 @@
+<script setup>
+import { ArrowLeft } from 'lucide-vue-next'
+import BrandMark from '../components/BrandMark.vue'
+</script>
+
 <template>
-  <section>
+  <section class="recovery">
+    <BrandMark />
+    <span class="code">403</span>
     <h1>Access denied</h1>
-    <p>Only administrators can open this page.</p>
-    <RouterLink to="/">Return home</RouterLink>
+    <p class="muted">Only administrators can open this page.</p>
+    <RouterLink class="button primary" to="/">
+      <ArrowLeft :size="18" aria-hidden="true" /> Return home
+    </RouterLink>
   </section>
 </template>
-
-<style scoped>
-a {
-  color: inherit;
-}
-</style>

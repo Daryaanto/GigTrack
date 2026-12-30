@@ -4,6 +4,7 @@ import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '../src/stores/auth.js'
 import { useCatalogStore } from '../src/stores/catalog.js'
 import { useRead } from '../src/useRead.js'
+import { useCatalogRead } from '../src/useCatalogRead.js'
 import { subscribeCatalog } from '../src/firebase-catalog.js'
 import { apiGet, apiWrite, catalogPage } from '../src/api.js'
 
@@ -44,17 +45,150 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function mountReader() {
+function mountReader(reader = () => useRead({ resource: 'artists' })) {
   const host = document.createElement('div')
   app = createApp({
     setup() {
-      const state = useRead({ resource: 'artists' })
+      const state = reader()
       return () => h('p', state.value.rows?.[0]?.name ?? state.value.kind)
     },
   }).use(pinia)
   app.mount(host)
   return host
 }
+
+test.each(['page', 'detail'])('T7 ticket %s registers late event baselines and coalesces one flush', async mode => {
+  const detail = mode === 'detail'
+  const request = detail ? apiGet : catalogPage
+  const id = detail ? 'pass' : undefined
+  apiGet.mockResolvedValue({ kind: 'success', data: {
+    id, eventId: 'show', price: 2, event: { name: 'Live', venue: 'Hall', date: '2028-02-29', type: 'concert' },
+  } })
+  catalog.startRealtime()
+  mountReader(() => useCatalogRead({ resource: 'tickets', id }).state)
+  await advance(249)
+  expect(request).not.toHaveBeenCalled()
+  await advance(1)
+  expect(request).toHaveBeenCalledOnce()
+  snapshot(0, 3, 0)
+  await advance(99)
+  expect(request).toHaveBeenCalledOnce()
+  await advance(1)
+  expect(request).toHaveBeenCalledTimes(2)
+  expect(catalog.revision.tickets).toBe(0)
+  snapshot(0, 4, 0)
+  await advance(50)
+  snapshot(0, 4, 1)
+  await advance(50)
+  expect(request).toHaveBeenCalledTimes(3)
+  expect(catalog.revision).toEqual({ artists: 0, events: 2, tickets: 1 })
+  snapshot(1, 4, 1)
+  await advance(100)
+  expect(request).toHaveBeenCalledTimes(3)
+  snapshot(1, 5, 1)
+  await advance(100)
+  snapshot(1, 5, 2)
+  await advance(100)
+  expect(request).toHaveBeenCalledTimes(5)
+  expect(subscribeCatalog).toHaveBeenCalledOnce()
+  expect(detail ? catalogPage : apiGet).not.toHaveBeenCalled()
+  app.unmount()
+  app = undefined
+  snapshot(1, 6, 3)
+  await advance(100)
+  expect(request).toHaveBeenCalledTimes(5)
+})
+
+test('T7 local acknowledgement dispatches immediately, distinct event batch retries only once', async () => {
+  catalog.startRealtime()
+  snapshot()
+  mountReader(() => useCatalogRead({ resource: 'tickets' }).state)
+  await advance(0)
+  apiWrite.mockResolvedValueOnce({ kind: 'success', version: 1 })
+  await catalog.update('tickets', 'pass', { price: 5 })
+  await advance(0)
+  expect(catalogPage).toHaveBeenCalledTimes(2)
+  snapshot(0, 0, 1)
+  await advance(100)
+  expect(catalogPage).toHaveBeenCalledTimes(2)
+  catalogPage.mockResolvedValue({ kind: 'error' })
+  snapshot(0, 1, 1)
+  await advance(100)
+  expect(catalogPage).toHaveBeenCalledTimes(3)
+  await advance(999)
+  expect(catalogPage).toHaveBeenCalledTimes(3)
+  await advance(1)
+  expect(catalogPage).toHaveBeenCalledTimes(4)
+  await advance(3000)
+  expect(catalogPage).toHaveBeenCalledTimes(4)
+})
+
+test('T7 an event revision while waiting for the baseline cancels both display reads before HTTP', async () => {
+  catalog.startRealtime()
+  const { signal } = new AbortController()
+  const page = catalog.loadPage('tickets', undefined, signal, 'events')
+  const detail = catalog.load('tickets', 'pass', signal, 'events')
+  catalog.invalidate('events')
+  snapshot()
+  expect(await page).toEqual({ kind: 'cancelled' })
+  expect(await detail).toEqual({ kind: 'cancelled' })
+  expect(apiGet).not.toHaveBeenCalled()
+  expect(catalogPage).not.toHaveBeenCalled()
+})
+
+test('T3 cached metadata clears confirmation without releasing reads or changing counters', async () => {
+  expect(catalog.liveStatus).toBe('stopped')
+  catalog.startRealtime()
+  mountReader()
+  const cached = subscribeCatalog.mock.calls[0][2]
+  expect(catalog.liveStatus).toBe('connecting')
+  cached()
+  await advance(249)
+  expect(apiGet).not.toHaveBeenCalled()
+  await advance(1)
+  expect(apiGet).toHaveBeenCalledOnce()
+  expect(catalog.liveStatus).toBe('connecting')
+  snapshot()
+  expect(catalog.liveStatus).toBe('confirmed')
+  cached()
+  expect(catalog.liveStatus).toBe('connecting')
+  snapshot()
+  expect(catalog.liveStatus).toBe('confirmed')
+  await advance(500)
+  expect(catalog.revision).toEqual({ artists: 0, events: 0, tickets: 0 })
+  expect(apiGet).toHaveBeenCalledOnce()
+  expect(subscribeCatalog).toHaveBeenCalledOnce()
+})
+
+test('T3 only the current listener can confirm or clear the connection after retry or stop', () => {
+  catalog.startRealtime()
+  const [, fail, cached] = subscribeCatalog.mock.calls[0]
+  snapshot()
+  fail()
+  expect(catalog.liveStatus).toBe('unavailable')
+  snapshot()
+  cached()
+  expect(catalog.unavailable).toBe(true)
+  catalog.startRealtime()
+  expect(catalog.liveStatus).toBe('connecting')
+  snapshot()
+  expect(catalog.liveStatus).toBe('connecting')
+  snapshot(0, 0, 0, 1)
+  fail()
+  cached()
+  expect(catalog.liveStatus).toBe('confirmed')
+  auth.generation++
+  expect(catalog.liveStatus).toBe('stopped')
+  snapshot(1, 0, 0, 1)
+  expect(catalog.liveStatus).toBe('stopped')
+  catalog.startRealtime()
+  snapshot(0, 0, 0, 2)
+  expect(catalog.liveStatus).toBe('confirmed')
+  catalog.stopRealtime()
+  subscribeCatalog.mock.calls[2][2]()
+  expect(catalog.liveStatus).toBe('stopped')
+  expect(catalog.unavailable).toBe(false)
+})
 
 test('T3 timely baseline releases one GET, then bursts coalesce in a fixed window', async () => {
   catalog.startRealtime()

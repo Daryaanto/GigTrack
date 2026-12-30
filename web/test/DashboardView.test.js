@@ -8,8 +8,10 @@ import { createAppRouter } from '../src/router.js'
 import { useAuthStore } from '../src/stores/auth.js'
 import { useCatalogStore } from '../src/stores/catalog.js'
 
+let live
 vi.mock('../src/firebase-catalog.js', () => ({
-  subscribeCatalog(receive) {
+  subscribeCatalog(receive, failed, cached) {
+    live = { receive, failed, cached }
     receive({ artists: 0, events: 0, tickets: 0 })
     return () => {}
   }
@@ -37,7 +39,8 @@ const concert = {
 const festival = {
   ...concert, id: 'f', name: 'Open Air', venue: 'Park', type: 'festival', date: '2095-12-31',
 }
-const ticket = { id: 't', eventId: concert.id, price: 0 }
+const summary = { name: concert.name, venue: concert.venue, type: concert.type, date: concert.date }
+const ticket = { id: 't', eventId: concert.id, price: 0, event: summary }
 const old = { ...concert, id: 'old', name: 'Yesterday', date: '2000-01-01' }
 const response = (data, status = 200) => ({ status, ok: status < 300, json: async () => data })
 const settle = () => new Promise(resolve => setTimeout(resolve, 0))
@@ -75,6 +78,37 @@ async function open(account = reader, data = {}) {
   return { router, calls, host, main, text, catalog: useCatalogStore(pinia) }
 }
 
+test('T7 event revisions refresh Dashboard events without fetching ticket totals again', async () => {
+  const data = { events: [concert], tickets: [ticket] }
+  const { calls, text, catalog } = await open(reader, data)
+  data.events = [festival]
+  catalog.invalidate('events')
+  await settle()
+  expect(calls.slice(3).map(call => call.path)).toEqual(['/api/events'])
+  expect(text('ol a')).toEqual(['Open Air'])
+  expect(text('dd').at(-1)).toBe('1')
+})
+
+test('T3 dashboard reflects live metadata, failure, retry and logout without extra reads', async () => {
+  const { host, calls } = await open()
+  const status = () => host.querySelector('.feedback [role=status]')
+  expect(status().textContent).toContain('Live updates connected')
+  live.cached()
+  await nextTick()
+  expect(status().textContent).toContain('Connecting to live updates')
+  expect(status().querySelector('button')).toBeNull()
+  live.failed()
+  await nextTick()
+  expect(status().textContent).toContain('Live updates unavailable')
+  status().querySelector('button').click()
+  await nextTick()
+  expect(status().textContent).toContain('Live updates connected')
+  expect(calls).toHaveLength(3)
+  await identify(null)
+  await nextTick()
+  expect(status()).toBeNull()
+})
+
 test('T2 guest has no dashboard reads or navigation and returns after login', async () => {
   const { host, router, calls, main } = await open(null)
   expect(router.currentRoute.value.name).toBe('login')
@@ -92,13 +126,18 @@ test.each([false, true])('T2 direct access, links, history and re-entry for admi
     artists: [artist], events: [concert, old, festival], tickets: [ticket],
   })
   expect(host.querySelector('nav a[aria-current="page"]').textContent).toBe('Dashboard')
-  expect(text('dt')).toEqual(['Total artists', 'Total events', 'Concerts', 'Festivals',
+  expect(text('dt').map(label => label.trim())).toEqual(['Total artists', 'Total events', 'Concerts', 'Festivals',
     'Upcoming (including today, local time)', 'Past', 'Total ticket entries'])
   expect(text('dd')).toEqual(['1', '3', '2', '1', '2', '1', '1'])
   expect(text('ol a')).toEqual(['Open Air', 'Solo'])
-  expect(text('ol span')).toEqual(['2095-12-31 · festival · Park', '2096-02-29 · concert · Hall'])
+  expect(text('ol time')).toEqual(['2095-12-31', '2096-02-29'])
+  expect([...main.querySelectorAll('ol time')].map(node => node.dateTime)).toEqual([festival.date, concert.date])
+  expect(text('ol .badge')).toEqual(['festival', 'concert'])
+  expect(text('ol p')).toEqual(['Park', 'Hall'])
+  expect(main.querySelectorAll('ol .artwork.event.card')).toHaveLength(2)
+  expect(main.querySelector('.banner a').textContent.trim()).toBe('Explore events')
   expect([...main.querySelectorAll('a')].map(link => link.getAttribute('href'))).toEqual([
-    '/artists', '/events', '/tickets', '/events/f', '/events/' + encodeURIComponent(concert.id),
+    '/events', '/artists', '/events', '/tickets', '/events/f', '/events/' + encodeURIComponent(concert.id),
   ])
   expect(calls.map(call => call.path).sort()).toEqual(['/api/artists', '/api/events', '/api/tickets'])
   await router.push('/about')
@@ -113,6 +152,15 @@ test.each([false, true])('T2 direct access, links, history and re-entry for admi
   expect(main.textContent).toContain('Track concerts')
   await router.push('/about')
   expect(main.textContent).toContain('About GigTrack')
+})
+
+test('T3 previews five ordered cards without limiting the upcoming count or fetching details', async () => {
+  const events = ['f', 'e', 'b', 'd', 'a', 'c'].map(id => ({ ...concert, id, name: id.repeat(100) }))
+  const { main, text, calls } = await open(reader, { events: [...events, old] })
+  expect(text('ol a')).toEqual(['a', 'b', 'c', 'd', 'e'].map(id => id.repeat(100)))
+  expect(text('dd')).toEqual(['0', '7', '7', '0', '6', '1', '0'])
+  expect(main.querySelectorAll('ol li')).toHaveLength(5)
+  expect(calls).toHaveLength(3)
 })
 
 test('T2 blank event names retain readable links including whitespace-only IDs', async () => {
@@ -135,10 +183,15 @@ test('T3 loading is distinct from confirmed zeros, all past and both theme state
   for (const resource of ['artists', 'events', 'tickets']) {
     expect(main.textContent).toContain('No ' + resource + ' yet.')
   }
-  expect(host.firstElementChild.dataset.theme).toBe('light')
-  host.querySelector('button').click()
-  await nextTick()
+  onTestFinished(() => {
+    delete document.documentElement.dataset.theme
+    document.documentElement.style.removeProperty('color-scheme')
+    localStorage.removeItem('gigtrack-theme')
+  })
   expect(host.firstElementChild.dataset.theme).toBe('dark')
+  host.querySelector('header .theme').click()
+  await nextTick()
+  expect(host.firstElementChild.dataset.theme).toBe('light')
   data.events = [old]
   catalog.invalidate()
   await settle()
@@ -170,7 +223,7 @@ test.each([
 test('T3 expired session gives sign-in guidance and no false ticket count', async () => {
   const { text } = await open(reader, { tickets: () => response(null, 401) })
   expect(text('[role=alert]')[0]).toContain('Sign out and sign in again.')
-  expect(text('dt')).not.toContain('Total ticket entries')
+  expect(text('dt').map(label => label.trim())).not.toContain('Total ticket entries')
   expect(text('button')).toEqual([])
 })
 
@@ -189,6 +242,7 @@ test('T4 successful writes reload complete totals and discard an older revision'
       }
       const id = { artists: artist.id, events: concert.id, tickets: ticket.id }[resource]
       rows = [{ ...rows[0], ...JSON.parse(body), id }]
+      if (resource === 'tickets') rows[0].event = summary
       return response(rows[0], method === 'POST' ? 201 : 200)
     }
   }

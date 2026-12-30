@@ -1,6 +1,6 @@
 import { subscribeCatalog } from './firebase-catalog.js'
 
-export function catalogRealtime(active, invalidate, setUnavailable) {
+export function catalogRealtime(active, invalidate, setStatus) {
   const dispatched = { artists: 0, events: 0, tickets: 0 }
   const queued = new Map()
   const earlyReads = new Set()
@@ -47,18 +47,23 @@ export function catalogRealtime(active, invalidate, setUnavailable) {
     const owner = {}
     subscription = owner
     const current = () => active() && subscription === owner
-    setUnavailable(false)
+    setStatus('connecting')
     function failed() {
       if (!current()) return
       subscription = undefined
       owner.stop?.()
       release()
-      setUnavailable(true)
+      setStatus('unavailable')
     }
     try {
       owner.stop = subscribeCatalog(versions => {
-        if (current()) observe(versions)
-      }, failed)
+        if (!current()) return
+        observe(versions)
+        setStatus('confirmed')
+      }, failed, () => {
+        // Metadata alone must neither release the startup gate nor advance counters.
+        if (current()) setStatus('connecting')
+      })
       if (!current()) owner.stop()
     } catch {
       failed()

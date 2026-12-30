@@ -12,7 +12,8 @@ export const useCatalogStore = defineStore('catalog', () => {
   const sortCriteria = shallowRef(defaultEventSortCriteria)
   const eventSort = computed(() => sortCriteria.value)
   const pending = ref(false)
-  const unavailable = ref(false)
+  const liveStatus = ref('stopped')
+  const unavailable = computed(() => liveStatus.value === 'unavailable')
   let realtime
   let operation
   let notice
@@ -45,7 +46,7 @@ export const useCatalogStore = defineStore('catalog', () => {
     const previous = realtime
     realtime = undefined
     previous?.dispose()
-    unavailable.value = false
+    liveStatus.value = 'stopped'
   }
 
   function startRealtime() {
@@ -55,7 +56,7 @@ export const useCatalogStore = defineStore('catalog', () => {
       const uid = auth.user.uid
       const session = catalogRealtime(
         () => realtime === session && auth.generation === generation && auth.user?.uid === uid,
-        invalidate, value => { unavailable.value = value })
+        invalidate, value => { liveStatus.value = value })
       realtime = session
     }
     realtime.attach()
@@ -76,17 +77,31 @@ export const useCatalogStore = defineStore('catalog', () => {
   onScopeDispose(reset)
   onScopeDispose(stopRealtime)
 
-  async function load(resource, id, signal) {
-    if (id !== undefined && !validId(id)) return { kind: 'error' }
+  function readGuard(resource, signal, dependency) {
     const version = revision[resource]
+    const parentVersion = dependency && revision[dependency]
     const session = realtime
-    if (session) {
-      await session.ready
-      if (signal?.aborted || version !== revision[resource] || session !== realtime) return { kind: 'cancelled' }
-      session.reading(resource)
+    const stale = () => signal?.aborted || version !== revision[resource] ||
+      (dependency && parentVersion !== revision[dependency]) || (session && session !== realtime)
+    return {
+      session, stale,
+      register() {
+        session.reading(resource)
+        if (dependency) session.reading(dependency)
+      },
+    }
+  }
+
+  async function load(resource, id, signal, dependency) {
+    if (id !== undefined && !validId(id)) return { kind: 'error' }
+    const guard = readGuard(resource, signal, dependency)
+    if (guard.session) {
+      await guard.session.ready
+      if (guard.stale()) return { kind: 'cancelled' }
+      guard.register()
     }
     const result = await apiGet(auth, resource, { id, signal })
-    if (signal?.aborted || version !== revision[resource]) return { kind: 'cancelled' }
+    if (guard.stale()) return { kind: 'cancelled' }
     if (['missing', 'session', 'forbidden', 'cancelled'].includes(result.kind)) return result
     if (result.kind !== 'success') return { kind: 'error' }
     const { data } = result
@@ -100,16 +115,15 @@ export const useCatalogStore = defineStore('catalog', () => {
     return { kind: 'list', rows: data }
   }
 
-  async function loadPage(resource, cursor, signal) {
-    const version = revision[resource]
-    const session = realtime
-    if (session) {
-      await session.ready
-      if (signal.aborted || version !== revision[resource] || session !== realtime) return { kind: 'cancelled' }
-      session.reading(resource)
+  async function loadPage(resource, cursor, signal, dependency) {
+    const guard = readGuard(resource, signal, dependency)
+    if (guard.session) {
+      await guard.session.ready
+      if (guard.stale()) return { kind: 'cancelled' }
+      guard.register()
     }
     const result = await catalogPage(auth, resource, cursor, signal)
-    if (signal.aborted || version !== revision[resource]) return { kind: 'cancelled' }
+    if (guard.stale()) return { kind: 'cancelled' }
     if (result.kind !== 'success') return result
     const { items, pagination } = result.data ?? {}
     if (!Array.isArray(items) || items.length > 20 || !items.every(row => validRecord(resource, row)) ||
@@ -171,6 +185,6 @@ export const useCatalogStore = defineStore('catalog', () => {
 
   return {
     revision, eventSort, setEventSort, resetEventSort, pending, load, loadPage, create, update, remove,
-    invalidate, announce, takeNotice, discardNotice, startRealtime, stopRealtime, unavailable,
+    invalidate, announce, takeNotice, discardNotice, startRealtime, stopRealtime, liveStatus, unavailable,
   }
 })

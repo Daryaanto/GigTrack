@@ -4,6 +4,8 @@ Task 13 recorded no deferred fixes. Its [operating limits](../work/done/realtime
 
 ## Open
 
+- TODO(TD-ui-ux-polish-F1) — [Review F1](../work/done/ui-ux-polish/review.md#findings) found that whitespace-only legacy IDs can leave a blank ticket ID and an unnamed event link in `TicketCard.vue`. Show the encoded fallback while preserving the original route parameter. Test two-space IDs for both records, including the link name and destination `/events/%20%20`.
+
 - `TD-infinite-scroll-2` — Artist and Ticket lists keep loaded rows in memory. Ticket pages can also read related events and artists. Dashboard and relationship selectors still read complete collections. Measure these costs as the catalog grows. See the [pagination limits](../work/done/infinite-scroll/tech-debt.md#operational-limits).
 
 - `TD-advanced-sorting-1` — Events sorting requires the complete collection. Browser memory, transfer and sorting costs grow with the number of events. If these costs become significant, evaluate alternatives against the existing multi-criteria order, text collation and ascending ID tie-breaker. See the [sorting notes](../work/done/advanced-sorting/tech-debt.md).

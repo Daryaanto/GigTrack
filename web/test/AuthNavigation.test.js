@@ -67,7 +67,7 @@ async function mountForm(path) {
 
 test('login validates required fields, protects duplicate submissions and clears safe errors', async () => {
   const { find, fill, submit, auth, host } = await mountForm('/login')
-  expect(find('h1').textContent).toBe('Login')
+  expect(find('h1').textContent).toBe('Welcome back')
   expect(find('[name=email]').labels[0].textContent).toBe('Email')
   expect(find('[name=password]').autocomplete).toBe('current-password')
   expect(find('[name=confirmation]')).toBeNull()
@@ -82,17 +82,51 @@ test('login validates required fields, protects duplicate submissions and clears
   submit()
   submit()
   await nextTick()
-  expect(find('button').disabled).toBe(true)
+  expect(find('button[type=submit]').disabled).toBe(true)
+  expect(find('[aria-controls="auth-password"]').disabled).toBe(true)
+  expect(find('form').getAttribute('aria-busy')).toBe('true')
   expect(find('[role=status]').textContent).toContain('Signing in')
   expect(sdk.signInWithEmailAndPassword).toHaveBeenCalledExactlyOnceWith(
     expect.anything(), 'user@example.test', 'secret')
   deferred.reject({ code: 'auth/user-not-found', message: 'private diagnostic' })
   await vi.waitFor(() => expect(find('[role=alert]')).toBeTruthy())
   expect(host.textContent).not.toMatch(/private|user-not-found|secret/)
-  expect(find('button').disabled).toBe(false)
+  expect(find('button[type=submit]').disabled).toBe(false)
+  expect(find('[aria-controls="auth-password"]').disabled).toBe(false)
   fill('email', 'new@example.test')
   await nextTick()
   expect(find('[role=alert]')).toBeNull()
+})
+
+test('password visibility controls are independent and never submit the form', async () => {
+  const { find, fill } = await mountForm('/register')
+  fill('email', 'user@example.test')
+  fill('password', 'secret')
+  fill('confirmation', 'secret')
+  const password = find('[name=password]')
+  const confirmation = find('[name=confirmation]')
+  const reveal = find('[aria-label="Show password"]')
+  const confirm = find('[aria-label="Show confirmation password"]')
+  expect(reveal.type).toBe('button')
+  expect(confirm.type).toBe('button')
+  expect(reveal.getAttribute('aria-controls')).toBe(password.id)
+  expect(confirm.getAttribute('aria-controls')).toBe(confirmation.id)
+  expect(password.getAttribute('aria-describedby')).toBe(find('small').id)
+  expect(password.type).toBe('password')
+  reveal.click()
+  await nextTick()
+  expect(password.type).toBe('text')
+  expect(reveal.getAttribute('aria-label')).toBe('Hide password')
+  expect(confirmation.type).toBe('password')
+  confirm.click()
+  reveal.click()
+  await nextTick()
+  expect(password.type).toBe('password')
+  expect(confirmation.type).toBe('text')
+  expect(confirm.getAttribute('aria-label')).toBe('Hide confirmation password')
+  expect(password.value).toBe('secret')
+  expect(confirmation.value).toBe('secret')
+  expect(sdk.createUserWithEmailAndPassword).not.toHaveBeenCalled()
 })
 
 test('registration requires matching passwords and sends only email and password', async () => {
@@ -111,6 +145,7 @@ test('registration requires matching passwords and sends only email and password
   expect(find('[role=alert]').textContent).toContain('do not match')
   expect(document.activeElement).toBe(confirmation)
   expect(confirmation.getAttribute('aria-invalid')).toBe('true')
+  expect(confirmation.getAttribute('aria-describedby')).toBe(find('[role=alert]').id)
   expect(sdk.createUserWithEmailAndPassword).not.toHaveBeenCalled()
   fill('confirmation', 'secret')
   sdk.createUserWithEmailAndPassword.mockImplementation(async client => {
@@ -129,6 +164,9 @@ test('registration requires matching passwords and sends only email and password
 test('switching forms clears passwords and errors while preserving a return path', async () => {
   const { find, fill, router, auth } = await mountForm('/login?redirect=/tickets')
   fill('password', 'secret')
+  find('[aria-label="Show password"]').click()
+  await nextTick()
+  expect(find('[name=password]').type).toBe('text')
   auth.error = 'auth-failed'
   const href = find('a').getAttribute('href')
   await router.push(href)
@@ -136,6 +174,8 @@ test('switching forms clears passwords and errors while preserving a return path
   expect(router.currentRoute.value.query.redirect).toBe('/tickets')
   expect(find('[name=confirmation]')).toBeTruthy()
   expect(find('[name=password]').value).toBe('')
+  expect(find('[name=password]').type).toBe('password')
+  expect(find('[name=confirmation]').type).toBe('password')
   expect(find('[role=alert]')).toBeNull()
 })
 
@@ -168,6 +208,55 @@ function navigation() {
   }
   return { router, auth, host, mount, unmount }
 }
+
+test('account disclosure restores focus and closes on identity changes', async () => {
+  const client = { currentUser: { uid: 'one', email: 'one@example.test' } }
+  sdk.browserAuth.mockReturnValue(client)
+  const { router, mount, host, auth } = navigation()
+  await router.push('/')
+  document.body.append(host)
+  onTestFinished(() => host.remove())
+  mount()
+  await auth.initialize()
+  await nextTick()
+  const trigger = host.querySelector('[aria-controls="account"]')
+  const panel = host.querySelector('#account')
+  trigger.click()
+  await nextTick()
+  expect(trigger.getAttribute('aria-expanded')).toBe('true')
+  expect(panel.style.display).not.toBe('none')
+  const logout = panel.querySelector('.logout')
+  logout.focus()
+  logout.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await nextTick()
+  expect(document.activeElement).toBe(trigger)
+  expect(panel.style.display).toBe('none')
+  trigger.click()
+  await nextTick()
+  client.currentUser = { uid: 'two', email: 'two@example.test' }
+  await sdk.onIdTokenChanged.mock.calls[0][1](client.currentUser)
+  await nextTick()
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  expect(panel.textContent).not.toContain('one@example.test')
+  expect(panel.textContent).toContain('two@example.test')
+})
+
+test('signed-in public pages use member destinations with no catalog requests', async () => {
+  sdk.browserAuth.mockReturnValue({ currentUser: { uid: 'one' } })
+  const request = vi.fn()
+  vi.stubGlobal('fetch', request)
+  const { router, auth, host, mount } = navigation()
+  await auth.initialize()
+  await router.push('/')
+  mount()
+  const targets = () => [...host.querySelectorAll('main a')].map(link => link.getAttribute('href'))
+  expect(targets()).toEqual(['/events', '/dashboard'])
+  await router.push('/about')
+  await nextTick()
+  expect(targets()).toEqual(['/dashboard'])
+  expect(sdk.subscribeCatalog).toHaveBeenCalledOnce()
+  expect(request).not.toHaveBeenCalled()
+})
 
 test('T3 app unmount stops live updates even when Pinia survives', async () => {
   sdk.browserAuth.mockReturnValue({ currentUser: { uid: 'one' } })
@@ -211,7 +300,7 @@ test('T3 one listener per signed-in identity survives navigation and claims, the
   expect(second).toHaveBeenCalledOnce()
   expect(host.textContent).toContain('Live updates unavailable')
   expect(host.textContent).not.toContain('private')
-  host.querySelector('.account [role=status] button').click()
+  host.querySelector('.feedback [role=status] button').click()
   expect(sdk.subscribeCatalog).toHaveBeenCalledTimes(3)
   await identify(null)
   expect(sdk.subscribeCatalog.mock.results[2].value).toHaveBeenCalledOnce()
@@ -243,6 +332,8 @@ test('admin draft survives only a same-account authorized claim refresh', async 
   const { router, mount, host } = navigation()
   await router.push('/artists/actions/new')
   mount()
+  expect(host.querySelector('nav a.section').getAttribute('href')).toBe('/artists')
+  expect(document.title).toBe('Add artist | GigTrack')
   const field = () => host.querySelector('input[name=name]')
   field().value = 'Draft'
   field().dispatchEvent(new Event('input'))
@@ -286,10 +377,14 @@ test('direct guest entry returns to the exact protected URL and sign-out removes
     client.currentUser = null
     await observe(null)
   })
-  host.querySelector('.account button').click()
+  host.querySelector('[aria-controls="account"]').click()
+  await nextTick()
+  expect(host.querySelector('.account').textContent).toContain('Regular user')
+  expect(host.querySelector('.account a')).toBeNull()
+  host.querySelector('.account .logout').click()
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
   expect(host.querySelector('.account')).toBeNull()
-  expect(host.querySelector('main h1').textContent).toBe('Login')
+  expect(host.querySelector('main h1').textContent).toBe('Welcome back')
   expect(host.textContent).not.toContain('reader@example.test')
   await router.push('/tickets')
   expect(router.currentRoute.value.name).toBe('login')
@@ -305,6 +400,25 @@ test('signed-in users leave guest routes only for known internal protected desti
   }
   await router.push({ name: 'login', query: { redirect: '/events/abc%20def' } })
   expect(router.currentRoute.value.fullPath).toBe('/events/abc%20def')
+})
+
+test('administrator verification announces the pending check and aborts on unmount', async () => {
+  sdk.browserAuth.mockReturnValue({ currentUser: { uid: 'admin' } })
+  sdk.getIdTokenResult.mockResolvedValue({ claims: { admin: true } })
+  sdk.getIdToken.mockResolvedValue('admin-token')
+  const pending = Promise.withResolvers()
+  const request = vi.fn(() => pending.promise)
+  vi.stubGlobal('fetch', request)
+  const { router, mount, host, unmount } = navigation()
+  await router.push('/admin')
+  mount()
+  await vi.waitFor(() => expect(request).toHaveBeenCalledOnce())
+  expect(host.querySelector('main [role=status]').textContent).toContain('Checking administrator')
+  const signal = request.mock.calls[0][1].signal
+  expect(signal.aborted).toBe(false)
+  unmount()
+  expect(signal.aborted).toBe(true)
+  pending.resolve(Response.json({ admin: true }))
 })
 
 test('admin guard waits for restored claims and mounted access ends on role loss', async () => {
@@ -323,6 +437,8 @@ test('admin guard waits for restored claims and mounted access ends on role loss
   await entry
   mount()
   expect(host.querySelector('nav a[href="/admin"]')).toBeTruthy()
+  expect(host.querySelector('.account a[href="/admin"]')).toBeTruthy()
+  expect(host.querySelector('.account').textContent).toContain('Administrator')
   await vi.waitFor(() => expect(host.textContent).toContain('The server confirmed'))
   expect(request).toHaveBeenCalledWith('/api/auth/admin', expect.objectContaining({
     headers: { Authorization: 'Bearer admin-token' }, redirect: 'error'
@@ -333,6 +449,8 @@ test('admin guard waits for restored claims and mounted access ends on role loss
   await nextTick()
   expect(host.textContent).not.toContain('The server confirmed')
   expect(host.querySelector('nav a[href="/admin"]')).toBeNull()
+  expect(host.querySelector('.account a')).toBeNull()
+  expect(host.querySelector('.account').textContent).toContain('Checking role')
   refresh.resolve({ claims: {} })
   await update
   await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/access-denied'))

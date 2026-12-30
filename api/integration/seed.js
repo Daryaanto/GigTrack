@@ -192,8 +192,12 @@ async function browse(db) {
     const byId = (a, b) => a.id.localeCompare(b.id)
     for (const name of names) {
       const list = await read(name)
-      assert.deepEqual(list.toSorted(byId), rows[name].toSorted(byId))
-      for (const row of rows[name]) assert.deepEqual(await read(name + '/' + row.id), row)
+      const expected = name !== 'tickets' ? rows[name] : rows.tickets.map(ticket => {
+        const { name, venue, date, type } = rows.events.find(event => event.id === ticket.eventId)
+        return { ...ticket, event: { name, venue, date, type } }
+      })
+      assert.deepEqual(list.toSorted(byId), expected.toSorted(byId))
+      for (const row of expected) assert.deepEqual(await read(name + '/' + row.id), row)
     }
     await mounted(origin, rows)
   } finally {

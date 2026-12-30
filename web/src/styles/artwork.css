@@ -1,0 +1,47 @@
+.artwork {
+  --night: #080e1c;
+  --ice: #83f6ff;
+  --beam: #22d3ee;
+  --violet: #6366f1;
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  overflow: hidden;
+  aspect-ratio: 1;
+  background:
+    radial-gradient(ellipse at 70% 85%, color-mix(in srgb, var(--beam) 42%, transparent), transparent 62%),
+    radial-gradient(ellipse at 18% 0%, var(--violet), transparent 64%), var(--night);
+}
+.artwork[data-pattern="1"] {
+  --ice: #e2dcff;
+  --beam: #aa7aff;
+  --violet: #3742da;
+}
+.artwork[data-pattern="2"] {
+  --ice: #b6fff1;
+  --beam: #397aff;
+  --violet: #087a95;
+}
+.artwork.event { aspect-ratio: 16 / 10; }
+.artwork.event.detail { aspect-ratio: 16 / 9; }
+.artwork.panorama { aspect-ratio: 3 / 1; }
+.artwork.auth { aspect-ratio: 3 / 4; }
+.artwork > :is(img, svg) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.artwork[data-state="loading"] img { opacity: 0; }
+.artwork[data-state="loading"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 16%), transparent 70%);
+  animation: sweep 1.6s ease-in-out infinite;
+}
+@keyframes sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}

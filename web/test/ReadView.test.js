@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import './dialog.js'
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { createPinia } from 'pinia'
@@ -38,7 +39,8 @@ const event = {
   id, name: 'Festival', type: 'festival', venue: 'Field', date: '2028-02-29',
   artistIds: ['one', 'one', id]
 }
-const ticket = { id, eventId: 'live', price: 0 }
+const ticket = { id, eventId: 'live', price: 0,
+  event: { name: 'Open Air', venue: 'Field', date: '2028-02-29', type: 'festival' } }
 
 let app
 afterEach(() => {
@@ -94,6 +96,29 @@ async function settle() {
 const earlier = { ...event, id: 'earlier', date: '2027-12-31', type: 'concert', name: 'Solo', venue: 'Arena' }
 const eventRows = [event, earlier]
 
+test.each([true, false])('artist grid preserves full labels, link encoding and create access for admin=%s', async admin => {
+  const { main, calls, auth } = await mount('/artists', admin)
+  expect(main.querySelector('.skeletons').getAttribute('aria-hidden')).toBe('true')
+  const name = 'LongArtistName'.repeat(20)
+  calls[0].resolve(response([{ id, name }, { id: 'known', name: ' ' }, { id: '  ', name: '' }]))
+  await settle()
+  const cards = [...main.querySelectorAll('ul.catalog-grid li a.artist-card')]
+  expect(cards.map(card => card.textContent)).toEqual([name, 'known', '%20%20'])
+  expect(cards.map(card => card.getAttribute('href'))).toEqual([
+    '/artists/' + encodeURIComponent(id), '/artists/known', '/artists/%20%20',
+  ])
+  for (const card of cards) {
+    expect(card.querySelector('.artwork.artist.card').getAttribute('aria-hidden')).toBe('true')
+  }
+  const create = () => main.querySelector('a[href="/artists/actions/new"]')
+  expect(!!create()).toBe(admin)
+  if (admin) expect(create().textContent).toBe('Add Artist')
+  auth.rolePending = true
+  await nextTick()
+  expect(create()).toBeNull()
+  expect(calls).toHaveLength(1)
+})
+
 test.each([['artists', artist], ['tickets', ticket]])(
   'observer and manual retry share bounded requests for %s', async (resource, row) => {
     const observers = []
@@ -115,6 +140,8 @@ test.each([['artists', artist], ['tickets', ticket]])(
     expect(calls).toHaveLength(2)
     expect(calls[1].url).toContain('&cursor=next')
     expect(main.querySelector('.pagination button').disabled).toBe(true)
+    expect(main.querySelector('.continuation').getAttribute('aria-hidden')).toBe('true')
+    expect(main.querySelector('.pagination [role=status]').textContent).toContain('Loading more')
     expect(observers[0].disconnect).toHaveBeenCalled()
     calls[1].reject(new Error('offline'))
     await settle()
@@ -147,7 +174,7 @@ test.each(['artists', 'tickets'])('manual %s loading ignores stale pages after w
   await settle()
   main.querySelector('.pagination button').click()
   await settle()
-  catalog.invalidate('events')
+  catalog.invalidate(resource === 'artists' ? 'events' : 'artists')
   await settle()
   expect(calls).toHaveLength(2)
   expect(calls[1].signal.aborted).toBe(false)
@@ -173,6 +200,86 @@ test.each(['artists', 'tickets'])('manual %s loading ignores stale pages after w
   calls[4].resolve(pageResponse([row]))
   await settle()
   expect(main.querySelector('.pagination')).toBeNull()
+})
+
+test.each([true, false])('T7 cold ticket cards show event data and retain distinct ticket targets, admin=%s', async admin => {
+  const { calls, main, catalog } = await mount('/tickets', admin)
+  const second = { ...ticket, id: 'pass', price: 12.345 }
+  const blank = { ...ticket, id: 'blank', event: { ...ticket.event, name: '  ' } }
+  calls[0].resolve(response([ticket, second, blank]))
+  await settle()
+  const cards = [...main.querySelectorAll('.ticket-card')]
+  expect(cards).toHaveLength(3)
+  expect(cards.map(card => card.querySelector('h2 a').textContent)).toEqual(['Open Air', 'Open Air', 'Unnamed event'])
+  for (const [index, row] of [ticket, second, blank].entries()) {
+    const card = cards[index]
+    expect(card.querySelectorAll('a')).toHaveLength(1)
+    const link = card.querySelector('a')
+    expect(link.getAttribute('href')).toBe('/tickets/' + encodeURIComponent(row.id))
+    expect(link.getAttribute('aria-describedby')).toBe(card.querySelector('.stub').id)
+    expect(card.querySelector('.identifier').textContent).toBe(row.id)
+    expect(card.querySelector('.stub b').textContent).toBe(String(row.price))
+    expect(card.querySelector('time').dateTime).toBe(row.event.date)
+    expect(card.querySelector('.venue').textContent).toBe(row.event.venue)
+    expect(card.querySelector('.type').textContent.trim()).toBe(row.event.type)
+  }
+  expect(!!main.querySelector('a[href="/tickets/actions/new"]')).toBe(admin)
+  catalog.invalidate('events')
+  await settle()
+  calls[1].resolve(response([{ ...ticket, event: { ...ticket.event, name: 'New show' } }]))
+  await settle()
+  expect(main.querySelector('.ticket-card h2 a').textContent).toBe('New show')
+  expect(calls.map(call => call.url)).toEqual(Array(2).fill('/api/tickets?page=1&limit=20'))
+})
+
+test('T7 event change resets ticket cursor, IDs and observer, ignoring late continuation', async () => {
+  const observers = []
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(notify) {
+      this.enter = () => notify([{ isIntersecting: true }])
+      observers.push(this)
+    }
+    observe() {}
+    disconnect = vi.fn()
+  })
+  const { main, calls, catalog } = await mount('/tickets', false, true)
+  calls[0].resolve(pageResponse([ticket], 'same'))
+  await settle()
+  observers[0].enter()
+  await settle()
+  catalog.invalidate('events')
+  await settle()
+  expect(calls[1].signal.aborted).toBe(true)
+  expect(observers[0].disconnect).toHaveBeenCalledOnce()
+  expect(calls[2].url).toBe('/api/tickets?page=1&limit=20')
+  calls[2].resolve(pageResponse([{ ...ticket, price: 7 }], 'same'))
+  calls[1].resolve(pageResponse([{ ...ticket, id: 'old' }]))
+  await settle()
+  observers[0].enter()
+  expect(main.querySelectorAll('li')).toHaveLength(1)
+  expect(main.querySelector('li').textContent).toContain('7')
+  observers[1].enter()
+  await settle()
+  expect(calls).toHaveLength(4)
+  expect(calls[3].url).toBe(calls[1].url)
+  calls[3].resolve(pageResponse([{ ...ticket, id: 'new' }]))
+  await settle()
+  expect(main.querySelectorAll('li')).toHaveLength(2)
+})
+
+test('T7 combined ticket and event invalidation replaces a cold detail once and rejects the stale reply', async () => {
+  const { main, calls, catalog } = await mount('/tickets/pass')
+  catalog.invalidate('events')
+  catalog.invalidate('tickets')
+  await settle()
+  expect(calls.map(call => call.url)).toEqual(['/api/tickets/pass', '/api/tickets/pass'])
+  expect(calls[0].signal.aborted).toBe(true)
+  calls[1].resolve(response({ ...ticket, id: 'pass', price: 55 }))
+  await settle()
+  calls[0].resolve(response({ ...ticket, id: 'pass', price: 99 }))
+  await settle()
+  expect(main.textContent).toContain('55')
+  expect(main.textContent).not.toContain('99')
 })
 
 test.each(['artists', 'tickets'])('initial %s service errors never trigger a full read', async resource => {
@@ -205,6 +312,30 @@ async function chooseOrder(main, key) {
   await selectSort(main, 'direction', 0, direction)
 }
 
+test('T4 event posters retain full metadata and stable artwork through sorting', async () => {
+  const { main, calls } = await mount('/events')
+  const long = { ...event, venue: 'Venue'.repeat(60), name: 'Festival'.repeat(45) }
+  calls[0].resolve(response([long, earlier]))
+  await settle()
+  const cards = () => [...main.querySelectorAll('ul.catalog-grid .event-card')]
+  expect(cards()).toHaveLength(2)
+  const original = cards()
+  for (const [index, row] of [earlier, long].entries()) {
+    const card = original[index]
+    expect(card.querySelectorAll('a')).toHaveLength(1)
+    expect(card.querySelector('h2 a').textContent).toBe(row.name)
+    expect(card.querySelector('.badge').textContent).toBe(row.type)
+    expect(card.querySelector('time').dateTime).toBe(row.date)
+    expect(card.querySelector('time').textContent).toBe(row.date)
+    expect(card.querySelector('p').textContent).toBe(row.venue)
+    expect(card.querySelector('.artwork.event.card').getAttribute('aria-hidden')).toBe('true')
+  }
+  const artwork = original[1].querySelector('.artwork')
+  await chooseOrder(main, 'date-desc')
+  expect(cards()[0].querySelector('.artwork')).toBe(artwork)
+  expect(calls.map(call => call.url)).toEqual(['/api/events'])
+})
+
 test.each([false, true])('T6 accessible event ordering without extra requests, admin=%s', async admin => {
   const { calls, main, router } = await mount('/events', admin)
   expect(main.querySelector('select')).toBeNull()
@@ -222,10 +353,15 @@ test.each([false, true])('T6 accessible event ordering without extra requests, a
   const first = '/events/earlier'
   const second = '/events/' + encodeURIComponent(id)
   expect(links()).toEqual([first, second])
-  expect(main.parentElement.dataset.theme).toBe('light')
-  main.parentElement.querySelector('button').click()
-  await nextTick()
+  onTestFinished(() => {
+    delete document.documentElement.dataset.theme
+    document.documentElement.style.removeProperty('color-scheme')
+    localStorage.removeItem('gigtrack-theme')
+  })
   expect(main.parentElement.dataset.theme).toBe('dark')
+  main.parentElement.querySelector('header .theme').click()
+  await nextTick()
+  expect(main.parentElement.dataset.theme).toBe('light')
   for (const key of ['date-desc', 'name-asc', 'type-desc', 'venue-desc']) {
     await chooseOrder(main, key)
     expect(links()).toEqual([second, first])
@@ -300,6 +436,35 @@ test('T6 revision and role loss retain order, stale replies and session changes 
   await settle()
   expect(catalog.eventSort).toEqual([{ field: 'date', direction: 'asc' }])
   expect(main.querySelector('select')).toBeNull()
+})
+
+test('G2 collapsed sorting still shows applied priorities without rereading events', async () => {
+  const { main, calls, button } = await mount('/events')
+  calls[0].resolve(response(eventRows))
+  await settle()
+  const panel = main.querySelector('details.sort-panel')
+  const summary = panel.querySelector('summary')
+  const configuration = () => summary.querySelector('.configuration').textContent
+  expect(panel.open).toBe(true)
+  expect(configuration()).toBe('Date · Earliest first')
+  await chooseOrder(main, 'venue-desc')
+  button('Add criterion').click()
+  await settle()
+  const legends = [...panel.querySelectorAll('fieldset legend')].map(node => node.textContent)
+  expect(legends).toEqual(['1. Sort by', '2. Then by'])
+  expect(configuration()).toBe('Venue · Z to A → Date · Earliest first')
+  panel.querySelector('[aria-label="Move up criterion 2"]').click()
+  await settle()
+  summary.click()
+  expect(panel.open).toBe(false)
+  expect(configuration()).toBe('Date · Earliest first → Venue · Z to A')
+  expect(main.querySelector('li a').textContent).toBe('Solo')
+  summary.click()
+  expect(panel.open).toBe(true)
+  button('Reset sorting').click()
+  await settle()
+  expect(configuration()).toBe('Date · Earliest first')
+  expect(calls.map(call => call.url)).toEqual(['/api/events'])
 })
 
 test('advanced controls apply independent priorities, limit fields, manage focus and reset', async () => {
@@ -440,7 +605,10 @@ async function openDelete(resource = 'artists', row = artist) {
 test.each([['artists', artist], ['events', event], ['tickets', ticket]])(
   '%s delete identifies the target, supports cancel and sends only one confirmed request', async (resource, row) => {
     const { button, calls, main, router } = await openDelete(resource, row)
-    expect(main.querySelector('[role=group]').textContent).toContain(row.name || id)
+    const dialog = main.querySelector('dialog[open]')
+    expect(dialog.textContent).toContain(row.name || id)
+    expect(dialog.getAttribute('aria-labelledby')).toBe(dialog.querySelector('h2').id)
+    expect(dialog.textContent).toContain('This cannot be undone.')
     expect(document.activeElement).toBe(button('Cancel'))
     button('Cancel').click()
     await settle()
@@ -457,6 +625,9 @@ test.each([['artists', artist], ['events', event], ['tickets', ticket]])(
     expect(main.textContent).toContain('Deleting')
     expect(main.querySelector('[aria-busy=true]')).toBeTruthy()
     expect(button('Confirm delete').disabled).toBe(true)
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+    expect(dialog.open).toBe(true)
+    expect(document.activeElement).toBe(dialog.querySelector('[role=status]'))
     expect(main.querySelector('a[href$="/edit"]')).toBeNull()
     calls[1].resolve({ status: 204, ok: true })
     await settle()
@@ -472,6 +643,20 @@ test.each([['artists', artist], ['events', event], ['tickets', ticket]])(
     expect(main.querySelector('dl')).toBeNull()
   })
 
+test('native cancel restores focus and role loss closes an open dialog without a write', async () => {
+  const { main, auth, button, calls } = await openDelete()
+  const dialog = main.querySelector('dialog')
+  dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+  expect(dialog.open).toBe(false)
+  expect(document.activeElement).toBe(button('Delete'))
+  button('Delete').click()
+  auth.admin = false
+  await settle()
+  expect(dialog.open).toBe(false)
+  expect(document.activeElement).toBe(main.querySelector('.feedback'))
+  expect(calls.map(call => call.method ?? 'GET')).toEqual(['GET', 'GET'])
+})
+
 test.each([
   ['artists', artist, 409, 'An event'], ['events', event, 409, 'A ticket'],
   ['artists', artist, 401, 'session'], ['artists', artist, 403, 'Administrator'],
@@ -484,7 +669,8 @@ test.each([
   else calls[1].reject(new Error('private'))
   await settle()
   expect(main.querySelector('[role=alert]').textContent).toContain(message)
-  if (status === 500 || !status) expect(main.querySelector('a[href="/tickets"]')).toBeTruthy()
+  expect(document.activeElement).toBe(main.querySelector('dialog[open] [role=alert]'))
+  if (status === 500 || !status) expect(main.querySelector('.deletion a[href="/tickets"]')).toBeTruthy()
   expect(main.querySelector('dd').textContent).toBe(id)
   expect(main.textContent).not.toContain('deleted')
   expect(calls).toHaveLength(2)
@@ -499,6 +685,7 @@ test('T4 a deletion in progress keeps its feedback when the refreshed detail is 
   calls[2].resolve(response(null, 404))
   await settle()
   expect(main.textContent).toContain('Deleting')
+  expect(document.activeElement).toBe(main.querySelector('.read-state [role=status]'))
   calls[1].resolve({ status: 204, ok: true })
   await settle()
   expect(main.textContent).toContain('Artist deleted')
@@ -560,7 +747,7 @@ test('late delete cannot label or redirect a different detail', async () => {
 test.each([
   ['artists', artist, artist.name, [id, artist.name]],
   ['events', event, event.name, [id, event.name, event.type, event.date, event.venue]],
-  ['tickets', ticket, id + ' — 0', [id, ticket.eventId, '0']],
+  ['tickets', ticket, ticket.event.name, [id, ticket.eventId, '0']],
 ])('direct list and encoded detail for %s', async (resource, row, label, fields) => {
   const path = '/' + resource
   const { calls, main } = await mount(path)
@@ -580,12 +767,49 @@ test.each([
   await settle()
   const values = [...detail.main.querySelectorAll('dd')].map(node => node.textContent)
   expect(values.slice(0, fields.length)).toEqual(fields)
+  expect(detail.main.querySelectorAll('h1')).toHaveLength(1)
+  expect(detail.main.querySelector('h1').textContent).toBe(resource === 'tickets' ? row.event.name : row.name)
+  expect(detail.main.querySelector('a.back').getAttribute('href')).toBe(path)
+  expect(detail.main.querySelector('a[href$="/edit"]')).toBeNull()
   expect(detail.main.querySelector('button')).toBeNull()
+  expect(detail.calls).toHaveLength(1)
   if (resource === 'events') {
-    expect([...detail.main.querySelectorAll('a')].map(a => a.textContent)).toEqual(row.artistIds)
+    const artists = [...detail.main.querySelectorAll('.lineup a')]
+    expect(artists.map(a => a.textContent)).toEqual(row.artistIds)
+    expect(artists.map(a => a.getAttribute('href'))).toEqual(row.artistIds.map(id => '/artists/' + encodeURIComponent(id)))
+    expect(detail.main.querySelector('time').dateTime).toBe(row.date)
+  }
+  if (resource === 'tickets') {
+    expect(detail.main.querySelector('.stub a').getAttribute('href')).toBe('/events/' + row.eventId)
+    expect(detail.main.querySelector('.venue').textContent).toBe(row.event.venue)
+    expect(detail.main.querySelector('time').dateTime).toBe(row.event.date)
+    expect(detail.main.querySelector('.type').textContent.trim()).toBe(row.event.type)
+  } else {
+    expect(detail.main.querySelector('.artwork.detail.' + resource.slice(0, -1))).toBeTruthy()
   }
   expect(detail.main.querySelector('strong')).toBeNull()
 })
+
+test.each([['artists', artist], ['events', event], ['tickets', ticket]])(
+  'T4 %s detail keeps a return link while loading and after remote removal', async (resource, row) => {
+    const path = '/' + resource + '/' + encodeURIComponent(row.id)
+    const { main, calls, catalog } = await mount(path, true)
+    const back = main.querySelector('.back')
+    expect(back.getAttribute('href')).toBe('/' + resource)
+    expect(main.querySelectorAll('h1')).toHaveLength(1)
+    calls[0].resolve(response(row))
+    await settle()
+    expect(main.querySelector('a[href$="/edit"]').getAttribute('href')).toBe(path + '/edit')
+    expect(main.querySelector('.deletion button')).toBeTruthy()
+    catalog.invalidate(resource)
+    await settle()
+    calls[1].resolve(response(null, 404))
+    await settle()
+    expect(main.querySelector('.back')).toBe(back)
+    expect(main.querySelector('[role=status]').textContent).toBe('Record not found.')
+    expect(main.querySelectorAll('h1')).toHaveLength(1)
+    expect(main.querySelector('.deletion, a[href$="/edit"], dl')).toBeNull()
+  })
 
 test.each([
   ['/artists', [], 200, 'No artists yet.'],

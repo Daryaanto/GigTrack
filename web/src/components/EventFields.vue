@@ -38,8 +38,16 @@ function changeType(event) {
     :aria-invalid="!!errors.date" :aria-describedby="errors.date ? 'date-error' : undefined"
     @blur="emit('touch', 'date')">
   <p v-if="errors.date" id="date-error" class="field-error">{{ errors.date }}</p>
-  <p v-if="reset && !draft.artistIds.length" role="status">Festival lineup cleared. Choose the concert artist.</p>
+  <p v-if="reset && !draft.artistIds.length" class="reset" role="status">Festival lineup cleared. Choose the concert artist.</p>
   <RelationshipPicker :error="errors.artistIds" @touch="emit('touch', 'artistIds')"
     :key="pickerKey" v-model="draft.artistIds" :options="options"
     :multiple="draft.type === 'festival'" @retry="$emit('retry')" />
 </template>
+
+<style scoped>
+.reset {
+  margin: var(--space-2) 0 0;
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--space-1) solid var(--secondary);
+}
+</style>

@@ -2,18 +2,19 @@ import { shallowRef, watch } from 'vue'
 import { useAuthStore } from './stores/auth.js'
 import { useCatalogStore } from './stores/catalog.js'
 
-export function watchRead(props, retry, start) {
+export function watchRead(props, retry, start, getRevision) {
   const auth = useAuthStore()
   const catalog = useCatalogStore()
+  const currentRevision = getRevision ?? (() => catalog.revision[props.resource])
   watch([
-    () => props.resource, () => props.id, () => auth.generation, () => catalog.revision[props.resource], retry
+    () => props.resource, () => props.id, () => auth.generation, currentRevision, retry
   ], ([resource, id, generation, revision], previous, onCleanup) => {
     const controller = new AbortController()
     const { signal } = controller
     const refresh = previous[0] === resource && previous[1] === id &&
       previous[2] === generation && previous[3] !== revision
     const stale = () => signal.aborted || generation !== auth.generation ||
-      revision !== catalog.revision[resource] || resource !== props.resource || id !== props.id
+      revision !== currentRevision() || resource !== props.resource || id !== props.id
     let timer
     onCleanup(() => {
       clearTimeout(timer)

@@ -4,10 +4,10 @@ import { effectScope, nextTick, ref } from 'vue'
 import { useCatalogStore } from '../src/stores/catalog.js'
 import { useAuthStore } from '../src/stores/auth.js'
 import { useRead } from '../src/useRead.js'
-import { apiGet, apiWrite } from '../src/api.js'
+import { apiGet, apiWrite, catalogPage } from '../src/api.js'
 import { defaultEventSortCriteria } from '../src/eventSort.js'
 
-vi.mock('../src/api.js', () => ({ apiGet: vi.fn(), apiWrite: vi.fn() }))
+vi.mock('../src/api.js', () => ({ apiGet: vi.fn(), apiWrite: vi.fn(), catalogPage: vi.fn() }))
 let pinia, auth, catalog, scope
 const artist = { id: 'a', name: 'Live' }
 const success = data => ({ kind: 'success', data })
@@ -27,6 +27,37 @@ afterEach(() => {
   scope.stop()
   disposePinia(pinia)
   vi.resetAllMocks()
+})
+
+test('T7 invalid parent summaries fail ticket list, page and detail checks', async () => {
+  const summary = { name: 'Live', venue: 'Hall', type: 'concert', date: '2028-02-29' }
+  const { signal } = new AbortController()
+  for (const event of [null, undefined, {}, { ...summary, type: 'other' },
+    ...['name', 'venue', 'date'].map(key => ({ ...summary, [key]: null }))]) {
+    const ticket = { id: 'pass', eventId: 'show', price: 2, event }
+    apiGet.mockResolvedValueOnce(success([ticket])).mockResolvedValueOnce(success(ticket))
+    catalogPage.mockResolvedValueOnce(success({ items: [ticket], pagination: { hasMore: false, nextCursor: null } }))
+    expect(await catalog.load('tickets')).toEqual({ kind: 'error' })
+    expect(await catalog.load('tickets', 'pass')).toEqual({ kind: 'error' })
+    expect(await catalog.loadPage('tickets', undefined, signal)).toEqual({ kind: 'error' })
+  }
+})
+
+test('T7 event change rejects pending ticket display data even before watcher cancellation', async () => {
+  const pending = Promise.withResolvers()
+  apiGet.mockReturnValue(pending.promise)
+  catalogPage.mockReturnValue(pending.promise)
+  const { signal } = new AbortController()
+  const page = catalog.loadPage('tickets', 'old', signal, 'events')
+  const detail = catalog.load('tickets', 'pass', signal, 'events')
+  const ordinary = catalog.load('tickets', undefined, signal)
+  catalog.invalidate('events')
+  pending.resolve(success([]))
+  expect(await page).toEqual({ kind: 'cancelled' })
+  expect(await detail).toEqual({ kind: 'cancelled' })
+  expect(await ordinary).toEqual({ kind: 'list', rows: [] })
+  expect(signal.aborted).toBe(false)
+  expect(catalog.revision.tickets).toBe(0)
 })
 
 test('sorting rejects invalid updates and keeps a detached preference until reset', () => {

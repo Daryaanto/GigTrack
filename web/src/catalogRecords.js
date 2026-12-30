@@ -3,12 +3,16 @@ export function validId(id) {
     !id.includes('/') && id.isWellFormed()
 }
 
+function validEventSummary(event) {
+  return typeof event?.name === 'string' && typeof event.venue === 'string' &&
+    typeof event.date === 'string' && ['concert', 'festival'].includes(event.type)
+}
+
 export function validRecord(resource, row) {
   if (!validId(row?.id)) return false
-  if (resource === 'tickets') return validId(row.eventId) && Number.isFinite(row.price)
-  if (typeof row.name !== 'string') return false
-  if (resource === 'artists') return true
-  return typeof row.venue === 'string' && typeof row.date === 'string' &&
-    ['concert', 'festival'].includes(row.type) &&
-    Array.isArray(row.artistIds) && row.artistIds.every(validId)
+  if (resource === 'tickets') {
+    return validId(row.eventId) && Number.isFinite(row.price) && validEventSummary(row.event)
+  }
+  if (resource === 'artists') return typeof row.name === 'string'
+  return validEventSummary(row) && Array.isArray(row.artistIds) && row.artistIds.every(validId)
 }

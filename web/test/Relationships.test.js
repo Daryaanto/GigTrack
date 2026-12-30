@@ -26,7 +26,11 @@ const concert = {
 const events = Array.from({ length: 300 }, (_, i) => ({
   ...concert, id: 'event-' + i, name: 'Live', venue: 'Stage ' + i
 }))
-const ticket = { id: 'seed-ticket', eventId: 'event-2', price: 18.75 }
+function summary(eventId) {
+  const { name, venue, type, date } = events.find(event => event.id === eventId)
+  return { name, venue, type, date }
+}
+const ticket = { id: 'seed-ticket', eventId: 'event-2', price: 18.75, event: summary('event-2') }
 
 async function mount({ record, resource = 'events', lookup } = {}) {
   const tickets = resource === 'tickets'
@@ -43,10 +47,13 @@ async function mount({ record, resource = 'events', lookup } = {}) {
   const find = selector => host.querySelector('main ' + selector)
   const writes = vi.fn(async (url, options) => {
     record = { id: 'generated', ...record, ...JSON.parse(options.body) }
+    if (tickets) record.event = summary(record.eventId)
     return Response.json(record, { status: options.method === 'POST' ? 201 : 200 })
   })
+  const reads = []
   vi.stubGlobal('fetch', async (url, options) => {
     if (options.method) return writes(url, options)
+    reads.push(url)
     if (url === (tickets ? '/api/events' : '/api/artists')) return lookup()
     return Response.json(record)
   })
@@ -67,8 +74,23 @@ async function mount({ record, resource = 'events', lookup } = {}) {
     await nextTick()
   }
   const button = text => [...host.querySelectorAll('main button')].find(item => item.textContent === text)
-  return { find, set, writes, button, router, host, catalog: useCatalogStore(pinia) }
+  return { find, set, writes, button, router, host, reads, catalog: useCatalogStore(pinia) }
 }
+
+test('T7 dirty ticket editor refreshes only event choices and retains its draft and selection', async () => {
+  const lookup = vi.fn(async () => Response.json([events[2]]))
+  const { catalog, find, set, reads, writes } = await mount({ resource: 'tickets', record: ticket, lookup })
+  await vi.waitFor(() => expect(find('#relationship')?.value).toBe(ticket.eventId))
+  expect(reads.slice().sort()).toEqual(['/api/events', '/api/tickets/seed-ticket'])
+  await set('#ticket-price', '45.67')
+  lookup.mockResolvedValueOnce(Response.json([{ ...events[2], venue: 'Updated venue' }]))
+  catalog.invalidate('events')
+  await vi.waitFor(() => expect(find('#relationship').textContent).toContain('Updated venue'))
+  expect(reads.slice(2)).toEqual(['/api/events'])
+  expect(find('#ticket-price').value).toBe('45.67')
+  expect(find('#relationship').value).toBe(ticket.eventId)
+  expect(writes).not.toHaveBeenCalled()
+})
 
 test('T4 refresh keeps search, updates pristine edits and exposes unavailable artists even when empty', async () => {
   const record = { ...concert }
@@ -146,6 +168,8 @@ test('create a ticket by venue search and send a numeric price once', async () =
   expect(choices.length).toBe(2)
   expect(choices[1].text).toBe('Live · 2028-02-29 · Stage 299')
   await set('#relationship', 'event-299')
+  expect(find('.selection strong').textContent).toBe(choices[1].text)
+  expect(find('#ticket-price').getAttribute('aria-describedby')).toBe(find('#price-hint').id)
   await set('#ticket-price', '0')
   button('Save').click()
   await nextTick()
@@ -240,16 +264,22 @@ test('create a festival with four distinct artists through searchable choices', 
   expect(button('Save').disabled).toBe(false)
   await set('#relationship-search', 'nothing')
   expect(find('#relationship').value).toBe('artist-99')
+  expect(find('.selection strong').textContent).toBe('Artist 99')
   expect(find('form').textContent).toContain('No matching')
   await set('#event-type', 'festival')
   expect(find('li').textContent).toContain('Artist 99')
   expect(find('#relationship').getAttribute('aria-describedby')).toBe('relationship-error')
   for (const id of ['artist-0', 'artist-1', 'artist-2']) {
     await set('#relationship', id)
+    const label = find('#relationship').selectedOptions[0].text
+    expect(find('.selection strong').textContent).toBe(label)
     button('Add artist').click()
     await nextTick()
+    expect(find('.selection')).toBeNull()
+    expect(find('li:last-child strong').textContent).toBe(label)
     expect(find('option[value="' + id + '"]')).toBeNull()
   }
+  expect(find('form').textContent).toContain('4 artists in lineup')
   button('Save').click()
   await vi.waitFor(() => expect(find('dl')).toBeTruthy())
   expect(router.currentRoute.value.path).toBe('/events/generated')

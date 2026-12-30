@@ -25,7 +25,16 @@ test('cleanup runs after callback failure and leaves a fresh emulator for real H
       }
     }
 
-    const records = { artists, events, tickets }
+    const records = { artists, events, tickets: tickets.map(ticket => {
+      const { name, venue, date, type } = events.find(row => row.id === ticket.eventId)
+      return { ...ticket, event: { name, venue, date, type } }
+    }) }
+    const page = await fetch(origin + '/api/tickets?page=1&limit=2', { headers, redirect: 'error' })
+    assert.equal(page.status, 200)
+    assert.deepEqual(await page.json(), {
+      items: records.tickets.toSorted((a, b) => Buffer.compare(Buffer.from(a.id), Buffer.from(b.id))),
+      pagination: { hasMore: false, nextCursor: null },
+    })
     await withIdentity(true, async admin => {
       for (const [name, rows] of Object.entries(records)) {
         for (const id of [null, rows[0].id]) {

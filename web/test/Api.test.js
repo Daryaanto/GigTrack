@@ -13,6 +13,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const create = { method: 'POST', body: { name: 'Live' } }
 const remove = { method: 'DELETE', id: 'a %2F#' }
+const eventSummary = { name: 'Live', venue: 'Hall', date: '2026-01-01', type: 'concert' }
 
 test('T3 only positive safe decimal counters acknowledge successful writes, including 204', async () => {
   for (const header of ['0', '01', '-1', '1e2', '1.2', '9007199254740992', '7']) {
@@ -36,6 +37,7 @@ test.each([
 ])('writes %s with exact methods, current credentials and body framing', async (resource, body) => {
   const { id } = remove
   const data = { id, ...body }
+  if (resource === 'tickets') data.event = eventSummary
   const { signal } = new AbortController()
   for (const method of ['POST', 'PATCH', 'DELETE']) {
     const deleting = method === 'DELETE'
@@ -57,6 +59,18 @@ test.each([
       '/api/' + resource + (creating ? '' : '/' + encodeURIComponent(id)), options
     ])
   }
+})
+
+test.each(['POST', 'PATCH'])('T7 %s rejects malformed ticket summaries without replay', async method => {
+  const body = { eventId: 'show', price: 4 }
+  const id = method === 'POST' ? undefined : 'pass'
+  const malformed = [undefined, null, {}, { ...eventSummary, type: 'unknown' },
+    ...['name', 'venue', 'date'].map(field => ({ ...eventSummary, [field]: 5 }))]
+  for (const event of malformed) {
+    request.mockResolvedValueOnce(Response.json({ id: 'pass', ...body, event }, { status: id ? 200 : 201 }))
+    expect(await apiWrite(auth, 'tickets', { method, id, body })).toEqual({ kind: 'error' })
+  }
+  expect(request).toHaveBeenCalledTimes(malformed.length)
 })
 
 test('rejects invalid write targets and payload shapes before token access', async () => {

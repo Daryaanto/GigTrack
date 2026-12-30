@@ -23,10 +23,9 @@ On Windows, if Vite reports a missing Rolldown binding, check which Node executa
 
 Open the URL Vite prints. Home, About, theme switching and missing-page recovery work independently. For Artists, Events and Tickets, follow the [local browsing setup](#browse-local-records).
 
-- **Home** (`/`) shows “GigTrack” and “Track concerts, festivals, artists and tickets.”
-- **About** (`/about`) shows “About GigTrack”. The links and browser Back and Forward buttons change pages without reloading. The current link appears in bold.
-- Open `/missing` to see “Page not found” at the requested URL. Select **Home** to return to `/`.
-- Select **Switch to dark** and navigate between pages. The theme stays dark until you select **Switch to light** or reload the page.
+- Visit **Home** (`/`) and **About** (`/about`). Press Tab to reach **Skip to content**. On narrow screens, open **Navigation** and press Escape to return focus to its button.
+- Electric Night starts in dark mode. Choose **Switch to light** or **Switch to dark**. GigTrack remembers your choice in local storage (`gigtrack-theme`). If storage is blocked, switching still works until reload.
+- Open `/missing` to see **Page not found** and select **Return home**.
 
 Stop Vite with Ctrl+C. To build the production files in `web/dist/` and preview them locally, run the following commands and open the printed preview URL.
 
@@ -77,15 +76,23 @@ While signed in, select **Artists**, **Events** or **Tickets**. A fresh emulator
 | --- | --- | --- |
 | `/artists` | `/api/artists` | `id`, `name` |
 | `/events` | `/api/events` | `id`, `name`, `venue`, `type` (concert or festival), `date` (YYYY-MM-DD), `artistIds` (array of strings) |
-| `/tickets` | `/api/tickets` | `id`, `eventId`, `price` (finite number, no assumed currency) |
+| `/tickets` | `/api/tickets` | `id`, `eventId`, `price` (finite number, no assumed currency), `event` (response only) |
 
 Send exactly one `Authorization: Bearer <Firebase ID token>` header on all six reads and on `GET /api/auth/admin`. Missing or invalid credentials return 401 (`Unauthorized`) with a Bearer challenge. Verification service failures return 503 (`Authentication unavailable`). Both signed-in roles see the same catalog, including seeded records.
 
-Append `/:id` to a collection path for details, encoding the document ID once as a URL segment. All scalar fields except price are strings. A bare collection GET returns a JSON array (possibly `[]`). A detail GET returns one object. Both return HTTP 200 on success. The API takes `id` from the document path.
+Append `/:id` to a collection path for details, encoding the document ID once as a URL segment. IDs, names, venues, event types and dates are strings. A bare collection GET returns a JSON array (possibly `[]`). A detail GET returns one object. Both return HTTP 200 on success. The API takes `id` from the document path.
+
+Ticket list entries, paginated items, detail responses and successful POST and PATCH responses include an `event` object containing only `name`, `venue`, `date` and `type`. The API reuses the event already read for relationship validation, adding zero Firestore reads per request. This summary is never stored on a ticket. Sending `event` in a write body returns HTTP 400. Deploy the API change before using a client that requires the summary.
 
 ### Real-time catalog updates
 
+Dashboard shows whether live updates are connecting, connected or unavailable. If the connection fails, select **Retry live updates** from the warning on any signed-in page.
+
 Changes saved through GigTrack appear in other signed-in sessions. The browser listens to `catalog_metadata/versions` and reloads the affected collection through Express. Artist and Ticket lists restart at page one after a matching change. Event sort selections and unsaved form edits are preserved. Direct console edits and seed writes bypass live notifications.
+
+An open ticket list or ticket detail also refreshes on **any event change** because the shared counter does not identify individual events. The existing listener groups event and ticket counters in a 100 ms window. One combined flush triggers one replacement GET for the mounted display, either page one or the current detail, including the usual event and artist validation reads. A later batch, an immediate local write acknowledgement, further scrolling, a late initial snapshot after the 250 ms startup deadline or a single delayed retry can produce additional requests.
+
+No background ticket refresh runs on inactive routes. Dashboard totals and ticket editor drafts keep their original ticket dependency. The dashboard event statistics and editor event choices still refresh independently. This uses the existing listener without polling or per-ticket lookups.
 
 The local Firestore emulator loads the repository rules. For cloud verification, publish the tested rules in the matching Firebase project before testing with separate Admin and User sessions. The first successful catalog mutation creates the versions document. See the [verification steps](work/done/realtime-updates/test-report.md#student-verification).
 
@@ -160,7 +167,18 @@ For POST and PATCH send an `application/json` object up to 1 MiB. Extra fields, 
 
 Names and venues must be nonblank strings. Use a real calendar date in `YYYY-MM-DD`. A concert needs exactly one artist and a festival at least two. All artist IDs must be distinct and reference existing artists. Tickets require an existing event and a finite positive numeric price. Write IDs must be nonblank, valid Unicode of at most 1,500 UTF-8 bytes, without slashes. The values `.`, `..` and IDs matching `^__.*__$` are reserved. Encode path IDs once.
 
-PATCH validates the resulting record. To convert a concert to a festival, send the new type and complete lineup together. For a price change, PATCH the ticket with `{"price":30}` and expect `{"id":"<ticket-id>","eventId":"<event-id>","price":30}`. To clean up temporary records, delete the ticket, event and artist in that order. Reassign or remove dependents first because deletes never cascade.
+PATCH validates the resulting record. To convert a concert to a festival, send the new type and complete lineup together. For the concert example above, PATCH the ticket with `{"price":30}` and expect the following response.
+
+```json
+{
+  "id": "<ticket-id>",
+  "eventId": "<event-id>",
+  "price": 30,
+  "event": { "name": "Evening set", "venue": "Hall A", "date": "2028-02-29", "type": "concert" }
+}
+```
+
+To clean up temporary records, delete the ticket, event and artist in that order. Reassign or remove dependents first because deletes never cascade.
 
 Errors use one field, for example `{"error":"An event still references this artist"}`. Expect 400 for invalid input or missing references, 401 for missing, expired or invalid credentials, 403 for regular users, 404 for absent update or delete targets, 409 for referenced parents, 500 for unexpected write failures and 503 if token verification is unavailable.
 
@@ -259,7 +277,7 @@ Use **Move up** and **Move down** to change priority. Each field can appear once
 
 ## Technology Stack
 
-The API uses Node.js, Express 5 and the Firebase Admin SDK for ID token verification and Firestore access. The web client uses Vue 3, Vite, Vue Router for navigation and Pinia for theme, session and catalog state. The Firebase web SDK handles authentication.
+The API uses Node.js, Express 5 and the Firebase Admin SDK for ID token verification and Firestore access. The web client uses Vue 3, Vite, Vue Router for navigation and Pinia for theme, session and catalog state. The Firebase web SDK handles authentication and listens for catalog changes. Electric Night uses local Inter and Space Grotesk fonts, Lucide icons and generated artwork. See the [visual checks](work/done/ui-ux-polish/test-report.md#exploratory-checks).
 
 Task 2.a started with a manual Vite setup. After Task 4, GigTrack migrated to an official `create-vue@3.20261210.1` JavaScript scaffold with Vue Router, Pinia and Vitest. The [migration record](work/done/vue-scaffold-compliance/scaffold.md) documents the generator command, file comparisons and verification. The generator requires Node.js `^22.18.0` or `>=24.12.0`. You can run the checked-in client without generating a project.
 

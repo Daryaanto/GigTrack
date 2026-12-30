@@ -44,6 +44,16 @@ test('T2 transactions preserve catalog references', async t => {
     const artist = await create('artists', { name: 'Original' })
     const show = await create('events', event(artist))
     const pass = await create('tickets', ticket(show))
+    const summary = { name: 'Live', venue: 'Hall', date: '2028-02-29', type: 'concert' }
+
+    await t.test('ticket reassignment returns the new event and stores only ticket fields', async () => {
+      const next = await create('events', { ...event(artist), venue: 'Garden' })
+      const result = await patch('tickets', pass, { eventId: next })
+      assert.deepEqual(result.record, { id: pass, ...ticket(next), event: { ...summary, venue: 'Garden' } })
+      assert.deepEqual(await read('tickets', pass), ticket(next))
+      await patch('tickets', pass, { eventId: show })
+      await remove('events', next)
+    })
 
     await t.test('reject invalid merged lineups and missing parents without persisting changes', async () => {
       await assert.rejects(patch('events', show, { type: 'festival' }), failure(400))
@@ -101,7 +111,7 @@ test('T2 transactions preserve catalog references', async t => {
       ])
       assert.equal(deletion.status, 'fulfilled')
       if (update.status === 'rejected') assert.ok(failure(404)(update.reason), update.reason)
-      else assert.deepEqual(update.value.record, { id, ...ticket(show), price: 25 })
+      else assert.deepEqual(update.value.record, { id, ...ticket(show), price: 25, event: summary })
       assert.equal(await read('tickets', id), undefined)
     })
 

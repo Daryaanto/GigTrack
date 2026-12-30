@@ -12,7 +12,8 @@ const emit = defineEmits(['retry', 'touch'])
   <label for="ticket-price">Price</label>
   <input id="ticket-price" v-model="draft.price" name="price" type="number" step="any"
     min="0" inputmode="decimal" required
-    :aria-invalid="!!errors.price" :aria-describedby="errors.price ? 'price-error' : undefined"
+    :aria-invalid="!!errors.price" :aria-describedby="errors.price ? 'price-error' : 'price-hint'"
     @blur="emit('touch', 'price')">
   <p v-if="errors.price" id="price-error" class="field-error">{{ errors.price }}</p>
+  <small v-else id="price-hint" class="muted">Enter a number greater than zero. Decimals are allowed.</small>
 </template>

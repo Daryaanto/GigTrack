@@ -117,7 +117,7 @@ async function save() {
       <p class="muted">{{ guidance }}</p>
     </header>
     <template v-if="confirmed">
-      <p role="status">{{ confirmed }}</p>
+      <p class="feedback success" role="status">{{ confirmed }}</p>
       <RouterLink :to="{ name: resource }">Back to {{ title }}s</RouterLink>
     </template>
     <template v-else-if="!draft || failureKind === 'missing'">
@@ -169,8 +169,8 @@ async function save() {
       </fieldset>
       <p v-if="saving" role="status">Saving…</p>
       <p v-else-if="catalog.pending" role="status">Waiting for the previous change to finish...</p>
-      <p v-if="error" role="alert">{{ error }}</p>
-      <p v-if="uncertain">
+      <p v-if="error" class="feedback" role="alert">{{ error }}</p>
+      <p v-if="uncertain" class="feedback">
         <RouterLink :to="{ name: resource }" target="_blank" rel="noopener">Check {{ resource }} in a new tab</RouterLink>.
         Sign in there if prompted. Keep this tab open to retain your draft.
       </p>

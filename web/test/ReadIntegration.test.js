@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import './dialog.js'
 import { expect, test, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'

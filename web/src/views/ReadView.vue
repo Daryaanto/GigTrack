@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowLeft, Pencil, Plus } from 'lucide-vue-next'
 import ArtistCard from '../components/ArtistCard.vue'
@@ -38,11 +38,14 @@ const listRows = computed(() => {
 })
 const route = useRoute()
 const notice = ref()
+const page = ref()
+const interrupted = ref(false)
 const { saving, confirmed, error, failureKind, uncertain, clearError, run } = useMutation()
 const deleteTarget = ref(null)
 const deletingHere = computed(() => saving.value && deleteTarget.value?.resource === props.resource &&
   deleteTarget.value.id === props.id)
 watch(() => route.fullPath, path => {
+  interrupted.value = false
   clearError()
   notice.value = catalog.takeNotice(path)
 }, { immediate: true })
@@ -50,6 +53,16 @@ const canManage = computed(() => auth.ready && auth.signedIn && auth.admin && !a
   enabledResources.includes(props.resource))
 
 const busy = computed(() => catalog.pending || saving.value)
+async function recoverFocus() {
+  if (!props.id || (canManage.value && state.value.kind === 'detail' && failureKind.value !== 'missing' && !confirmed.value)) return
+  interrupted.value = true
+  await nextTick()
+  const target = page.value?.querySelector('.feedback, .read-state [role]') ?? page.value?.querySelector('.back')
+  if (target) {
+    if (!target.matches('a')) target.tabIndex = -1
+    target.focus()
+  }
+}
 watch([() => auth.generation, () => auth.admin, () => auth.rolePending],
   ([generation, admin, resolving], [previous]) => {
     if (generation !== previous || (!resolving && !admin)) {
@@ -76,7 +89,7 @@ async function remove(id) {
 </script>
 
 <template>
-  <section :class="id === undefined ? ['catalog-list', resource] : 'detail-view'">
+  <section ref="page" :class="id === undefined ? ['catalog-list', resource] : 'detail-view'">
     <header v-if="id === undefined" class="catalog-heading">
       <div>
         <h1>{{ titles[resource] }}</h1>
@@ -97,18 +110,19 @@ async function remove(id) {
         </RouterLink>
         <DeleteRecord v-if="canManage && !confirmed && state.kind === 'detail' && failureKind !== 'missing' && (deletingHere || !busy)"
           :key="route.fullPath" :resource="resource" :record="record" :pending="deletingHere" :error="error"
-          :uncertain="uncertain" @confirm="remove" @clear="clearError" />
+          :uncertain="uncertain" @confirm="remove" @clear="clearError" @interrupted="recoverFocus" />
       </div>
       <h1 v-if="state.kind !== 'detail'">{{ titles[resource].slice(0, -1) }} details</h1>
     </template>
-    <div v-if="canManage && notice" class="notice">
+    <p v-if="interrupted && !canManage" class="feedback" role="status">Administrator actions are unavailable.</p>
+    <div v-if="canManage && notice" class="notice feedback success">
       <span role="status">{{ notice }}</span>
-      <button type="button" @click="notice = undefined">Dismiss</button>
+      <button class="button" type="button" @click="notice = undefined">Dismiss</button>
     </div>
-    <p v-if="canManage && confirmed" role="status">{{ confirmed }}</p>
+    <p v-if="canManage && confirmed" class="feedback success" role="status">{{ confirmed }}</p>
     <p v-if="canManage && busy && !deletingHere" role="status">Waiting for the previous change to finish...</p>
     <p v-if="canManage && deletingHere && state.kind !== 'detail'" role="status">Deleting…</p>
-    <p v-if="canManage && failureKind === 'missing' && state.kind !== 'missing'" role="alert">{{ error }}</p>
+    <p v-if="canManage && failureKind === 'missing' && state.kind !== 'missing'" class="feedback" role="alert">{{ error }}</p>
     <EventSortControls v-if="resource === 'events' && id === undefined && state.kind === 'list'" />
     <p v-if="state.refreshing" role="status">Refreshing {{ resource }}…</p>
     <ReadState v-if="state.kind === 'loading'" kind="loading" message="Loading…"
@@ -152,19 +166,8 @@ async function remove(id) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .75rem;
-  border-inline-start: .25rem solid currentColor;
-  padding: .5rem .75rem;
-  margin-bottom: 1rem;
-}
-.notice button {
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  border: 1px solid;
-  border-radius: .3rem;
-  padding: .45rem .75rem;
-  cursor: pointer;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .detail-actions { margin-bottom: var(--space-5); }
@@ -178,11 +181,4 @@ async function remove(id) {
   text-decoration: none;
 }
 .back:hover { text-decoration: underline; }
-.detail-actions :deep(.deletion) { margin: 0; max-width: 100%; }
-.detail-actions :deep(.deletion > button) {
-  min-height: 2.75rem;
-  margin: 0;
-  color: var(--error);
-  border-radius: var(--radius);
-}
 </style>

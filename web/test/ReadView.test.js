@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import './dialog.js'
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { createPinia } from 'pinia'
@@ -604,7 +605,10 @@ async function openDelete(resource = 'artists', row = artist) {
 test.each([['artists', artist], ['events', event], ['tickets', ticket]])(
   '%s delete identifies the target, supports cancel and sends only one confirmed request', async (resource, row) => {
     const { button, calls, main, router } = await openDelete(resource, row)
-    expect(main.querySelector('[role=group]').textContent).toContain(row.name || id)
+    const dialog = main.querySelector('dialog[open]')
+    expect(dialog.textContent).toContain(row.name || id)
+    expect(dialog.getAttribute('aria-labelledby')).toBe(dialog.querySelector('h2').id)
+    expect(dialog.textContent).toContain('This cannot be undone.')
     expect(document.activeElement).toBe(button('Cancel'))
     button('Cancel').click()
     await settle()
@@ -621,6 +625,9 @@ test.each([['artists', artist], ['events', event], ['tickets', ticket]])(
     expect(main.textContent).toContain('Deleting')
     expect(main.querySelector('[aria-busy=true]')).toBeTruthy()
     expect(button('Confirm delete').disabled).toBe(true)
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+    expect(dialog.open).toBe(true)
+    expect(document.activeElement).toBe(dialog.querySelector('[role=status]'))
     expect(main.querySelector('a[href$="/edit"]')).toBeNull()
     calls[1].resolve({ status: 204, ok: true })
     await settle()
@@ -636,6 +643,20 @@ test.each([['artists', artist], ['events', event], ['tickets', ticket]])(
     expect(main.querySelector('dl')).toBeNull()
   })
 
+test('native cancel restores focus and role loss closes an open dialog without a write', async () => {
+  const { main, auth, button, calls } = await openDelete()
+  const dialog = main.querySelector('dialog')
+  dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+  expect(dialog.open).toBe(false)
+  expect(document.activeElement).toBe(button('Delete'))
+  button('Delete').click()
+  auth.admin = false
+  await settle()
+  expect(dialog.open).toBe(false)
+  expect(document.activeElement).toBe(main.querySelector('.feedback'))
+  expect(calls.map(call => call.method ?? 'GET')).toEqual(['GET', 'GET'])
+})
+
 test.each([
   ['artists', artist, 409, 'An event'], ['events', event, 409, 'A ticket'],
   ['artists', artist, 401, 'session'], ['artists', artist, 403, 'Administrator'],
@@ -648,6 +669,7 @@ test.each([
   else calls[1].reject(new Error('private'))
   await settle()
   expect(main.querySelector('[role=alert]').textContent).toContain(message)
+  expect(document.activeElement).toBe(main.querySelector('dialog[open] [role=alert]'))
   if (status === 500 || !status) expect(main.querySelector('.deletion a[href="/tickets"]')).toBeTruthy()
   expect(main.querySelector('dd').textContent).toBe(id)
   expect(main.textContent).not.toContain('deleted')
@@ -663,6 +685,7 @@ test('T4 a deletion in progress keeps its feedback when the refreshed detail is 
   calls[2].resolve(response(null, 404))
   await settle()
   expect(main.textContent).toContain('Deleting')
+  expect(document.activeElement).toBe(main.querySelector('.read-state [role=status]'))
   calls[1].resolve({ status: 204, ok: true })
   await settle()
   expect(main.textContent).toContain('Artist deleted')

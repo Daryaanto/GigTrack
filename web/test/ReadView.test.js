@@ -184,7 +184,9 @@ test.each(['artists', 'tickets'])('manual %s loading ignores stale pages after w
   expect(calls[2].url).toBe(calls[0].url)
   calls[1].resolve(pageResponse([row]))
   await settle()
-  expect(main.querySelectorAll('li')).toHaveLength(0)
+  expect(main.querySelectorAll('li')).toHaveLength(1)
+  expect(main.textContent).toContain('Refreshing ' + resource)
+  expect(main.querySelector('.pagination button')).toBeNull()
   calls[2].resolve(pageResponse([row], 'old'))
   await settle()
   main.querySelector('.pagination button').click()
@@ -632,6 +634,133 @@ test('advanced controls apply independent priorities, limit fields, manage focus
   expect(fields()).toEqual(['date'])
   expect(order()).toEqual(['d', 'e', 'a', 'b', 'c'])
   expect(document.activeElement).toBe(button('Reset sorting'))
+})
+
+const artistPage = (start, cursor, size = 20) => pageResponse(Array.from({ length: size }, (_, i) =>
+  ({ id: String(start + i), name: 'Artist ' + (start + i) })), cursor)
+
+async function twoArtistPages() {
+  const view = await mount('/artists', false, true)
+  view.calls[0].resolve(artistPage(0, 'old'))
+  await settle()
+  view.button('Load More').click()
+  await settle()
+  view.calls[1].resolve(artistPage(20, 'tail'))
+  await settle()
+  expect(view.main.querySelectorAll('li')).toHaveLength(40)
+  return view
+}
+
+test('T6 two failed second pages retain 40 mounted cards until full manual recovery and fresh append', async () => {
+  const callbacks = []
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(notify) { callbacks.push(() => notify([{ isIntersecting: true }])) }
+    observe() {}
+    disconnect() {}
+  })
+  const { main, calls, catalog, button } = await twoArtistPages()
+  const scrollTo = vi.fn()
+  const original = Object.getOwnPropertyDescriptor(document, 'scrollingElement')
+  Object.defineProperty(document, 'scrollingElement', { configurable: true, value: { scrollTo } })
+  onTestFinished(() => {
+    if (original) Object.defineProperty(document, 'scrollingElement', original)
+    else delete document.scrollingElement
+  })
+  const cards = [...main.querySelectorAll('li')]
+  const retained = () => {
+    expect(main.querySelectorAll('li')).toHaveLength(40)
+    expect(cards.every(card => card.isConnected)).toBe(true)
+    expect(button('Load More')).toBeUndefined()
+    expect(main.textContent).not.toContain('End of list.')
+  }
+  vi.useFakeTimers()
+  const advance = vi.advanceTimersByTimeAsync
+  catalog.invalidate('artists')
+  await advance(0)
+  for (const index of [2, 4]) {
+    expect(calls[index].url).toBe(calls[0].url)
+    calls[index].resolve(artistPage(index, 'retry' + index))
+    await advance(0)
+    retained()
+    callbacks[1]()
+    expect(calls[index + 1].url).toContain('&cursor=retry' + index)
+    calls[index + 1].reject(new Error('offline'))
+    await advance(999)
+    expect(calls).toHaveLength(index + 2)
+    await advance(1)
+  }
+  await advance(3000)
+  retained()
+  expect(main.querySelector('[role=alert]').textContent).toContain('out of date')
+  expect(calls).toHaveLength(6)
+  button('Retry refresh').click()
+  await advance(0)
+  expect(calls[6].url).toBe(calls[0].url)
+  calls[6].resolve(artistPage(1, 'start'))
+  await advance(0)
+  retained()
+  expect(calls[7].url).toContain('&cursor=start')
+  calls[7].resolve(artistPage(21, 'fresh'))
+  await advance(0)
+  expect(main.querySelector('li')).toBe(cards[1])
+  expect(main.querySelectorAll('li')).toHaveLength(40)
+  expect(main.querySelector('[role=alert]')).toBeNull()
+  callbacks[1]()
+  callbacks[2]()
+  await advance(0)
+  expect(calls).toHaveLength(9)
+  expect(calls[8].url).toContain('&cursor=fresh')
+  calls[8].resolve(artistPage(40, null, 6))
+  await advance(0)
+  expect(main.querySelectorAll('li')).toHaveLength(45)
+  expect(main.textContent).toContain('End of list.')
+  expect(scrollTo).not.toHaveBeenCalled()
+})
+
+test.each(['duplicate', 'cursor'])('T6 rejects a repeated %s during refresh and clamps on early end', async cause => {
+  const { calls, main, catalog } = await twoArtistPages()
+  vi.useFakeTimers()
+  catalog.invalidate('artists')
+  await vi.advanceTimersByTimeAsync(0)
+  calls[2].resolve(artistPage(5, 'middle'))
+  await vi.advanceTimersByTimeAsync(0)
+  calls[3].resolve(cause === 'duplicate' ? artistPage(24, 'next') : artistPage(25, 'middle'))
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(main.querySelectorAll('li')).toHaveLength(40)
+  expect(calls[4].url).toBe(calls[0].url)
+  calls[4].resolve(artistPage(5, null, 7))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(calls).toHaveLength(5)
+  expect(main.querySelectorAll('li')).toHaveLength(7)
+  expect(main.textContent).toContain('End of list.')
+})
+
+test.each(['sort', 'session', 'logout', 'navigation'])('T6 %s clears retained rows during replacement', async cause => {
+  const { main, calls, router, catalog } = await twoArtistPages()
+  catalog.invalidate('artists')
+  await settle()
+  calls[2].resolve(artistPage(1, 'middle'))
+  await settle()
+  if (cause === 'sort') {
+    catalog.invalidate('artists')
+    catalog.setPageOrder('artists', 'name-asc')
+  } else if (cause === 'logout') await changeIdentity(null)
+  else if (cause === 'navigation') await router.push('/about')
+  else calls[3].resolve(response({}, 401))
+  await settle()
+  if (cause !== 'session') {
+    expect(calls[3].signal.aborted).toBe(true)
+    calls[3].resolve(artistPage(21, 'stale'))
+    await settle()
+  } else expect(main.textContent).toContain('verify your session')
+  expect(main.querySelector('.catalog-grid')).toBeNull()
+  if (cause === 'sort') {
+    expect(calls[4].url).toBe('/api/artists?page=1&limit=20&sort=name-asc')
+    calls[4].resolve(artistPage(50, 'a'))
+    await settle()
+    expect(main.querySelectorAll('li')).toHaveLength(20)
+    expect(calls).toHaveLength(5)
+  }
 })
 
 test('T4 detail refresh retries once, allows manual recovery and settles a remote deletion', async () => {

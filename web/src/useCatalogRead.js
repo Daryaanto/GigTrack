@@ -2,12 +2,36 @@ import { ref, shallowRef, watchPostEffect } from 'vue'
 import { watchRead } from './useRead.js'
 import { useCatalogStore } from './stores/catalog.js'
 
+async function rebuildPages(depth, load, stale) {
+  const rows = []
+  const ids = new Set()
+  const cursors = new Set()
+  let cursor
+  for (let index = 0; index < depth; index++) {
+    if (stale()) return { kind: 'cancelled' }
+    const page = await load(cursor)
+    if (stale()) return { kind: 'cancelled' }
+    if (page.kind !== 'list') return page
+    for (const row of page.rows) {
+      if (ids.has(row.id)) return { kind: 'error' }
+      ids.add(row.id)
+      rows.push(row)
+    }
+    cursor = page.nextCursor
+    if (!cursor) break
+    if (cursors.has(cursor)) return { kind: 'error' }
+    cursors.add(cursor)
+  }
+  return { kind: 'list', rows, nextCursor: cursor, ids, cursors }
+}
+
 export function useCatalogRead(props) {
   const catalog = useCatalogStore()
   const state = shallowRef({ kind: 'loading' })
   const sentinel = ref(null)
   const retry = ref(0)
   let next
+  let retryRange
 
   // Only mounted ticket pages and details display the parent event summary.
   const displayRevision = () => props.resource === 'tickets'
@@ -19,17 +43,39 @@ export function useCatalogRead(props) {
     ({ resource, id, order, refresh, signal, read, stale }) => {
       const paged = order !== undefined
       const dependency = resource === 'tickets' ? 'events' : undefined
-      const ids = new Set()
-      const cursors = new Set()
-      const retain = refresh && !paged && ['list', 'detail'].includes(state.value.kind)
-      state.value = retain ? { ...state.value, refreshing: true } : { kind: 'loading' }
-      if (!retain && id === undefined) document.scrollingElement?.scrollTo?.(0, 0)
+      let ids = new Set()
+      let cursors = new Set()
+      const retain = refresh && ['list', 'detail'].includes(state.value.kind)
+      retryRange = undefined
+
+      async function loadPage(cursor) {
+        const page = await catalog.loadPage(resource, cursor, signal, dependency, order)
+        return page.kind === 'forbidden' ? { kind: 'session' } : page
+      }
+
+      function replaceRange() {
+        if (stale()) return
+        const { rows } = state.value
+        const depth = Math.max(1, Math.ceil(rows.length / 20))
+        state.value = { kind: 'list', rows, refreshing: true }
+        read(() => rebuildPages(depth, loadPage, stale), result => {
+          if (result.kind === 'session') {
+            state.value = result
+          } else if (result.kind !== 'list') {
+            state.value = { kind: 'list', rows, refreshFailed: true }
+          } else {
+            ids = result.ids
+            cursors = result.cursors
+            state.value = { kind: 'list', rows: result.rows, nextCursor: result.nextCursor }
+          }
+        })
+      }
 
       function request(cursor) {
         const previous = state.value
         if (stale() || previous.loadingMore) return
         if (cursor) state.value = { ...previous, loadingMore: true, failed: false }
-        const load = () => paged ? catalog.loadPage(resource, cursor, signal, dependency, order)
+        const load = () => paged ? loadPage(cursor)
           : catalog.load(resource, id, signal, dependency)
         read(load, result => publish(result, previous, cursor), refresh && !cursor)
       }
@@ -57,7 +103,14 @@ export function useCatalogRead(props) {
       next = () => {
         if (state.value.nextCursor) void request(state.value.nextCursor)
       }
-      void request()
+      if (retain && paged) {
+        retryRange = () => { if (state.value.refreshFailed) replaceRange() }
+        replaceRange()
+      } else {
+        state.value = retain ? { ...state.value, refreshing: true } : { kind: 'loading' }
+        if (!retain && !refresh && id === undefined) document.scrollingElement?.scrollTo?.(0, 0)
+        request()
+      }
     }, displayRevision, displayOrder)
 
   watchPostEffect(cleanup => {
@@ -71,5 +124,8 @@ export function useCatalogRead(props) {
     cleanup(() => observer.disconnect())
   })
 
-  return { state, sentinel, loadMore: () => next?.(), retry: () => { retry.value++ } }
+  return {
+    state, sentinel, loadMore: () => next?.(), retry: () => { retry.value++ },
+    retryRefresh: () => retryRange?.(),
+  }
 }

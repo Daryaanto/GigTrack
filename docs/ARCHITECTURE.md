@@ -90,7 +90,8 @@
 - `ui-ux-polish` — Electric Night shares CSS tokens, local fonts, Lucide icons and deterministic `EntityImage` artwork so cards and details work without an image service.
 - `ui-ux-polish` — `AppNavbar` manages responsive navigation and focus. `LiveStatus` exposes listener recovery across routes and `ReadState` keeps loading, empty and retry feedback consistent.
 - `ui-ux-polish` — Ticket reads, including pages, and successful POST and PATCH responses reuse validated event data for a response-only `event` summary (name, venue, date and type). This avoids additional reads and leaves Firestore documents and write inputs unchanged.
-- `ui-ux-polish` — `useCatalogRead.js` refreshes visible ticket lists and details on event changes. Grouping event and ticket notifications avoids duplicate requests in a batch while keeping draft and dashboard ticket reads independent.
+- `catalog-sorting-scroll` — `useCatalogRead.js` combines ticket and event revisions for mounted ticket displays. One grouped notification starts a single replacement, leaving drafts and Dashboard reads independent. Paged lists retain keyed cards, clear continuation and make no scroll calls while rebuilding. Each attempt requests up to one page per visible group of 20 (minimum one, rounded up), repeating lookahead and parent reads until that depth or an earlier end.
+- `catalog-sorting-scroll` — Each attempt privately collects rows, IDs and cursors. Duplicate IDs or repeated cursors fail the attempt. The existing one-second retry restarts at page one. Only complete, current results replace the list and continuation together. Persistent failure blocks stale append and offers a manual range retry. Session loss clears rows. Separate snapshots can still diverge during writes, and newer revisions supersede ongoing work. A shorter list can clamp browser scroll.
 
 ## Planned decisions
 

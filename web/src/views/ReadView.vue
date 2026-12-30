@@ -27,7 +27,7 @@ const descriptions = {
   events: 'Browse concerts and festivals by date, venue, type or name.',
   tickets: 'Explore ticket records and their listed prices.',
 }
-const { state, sentinel, loadMore, retry } = useCatalogRead(props)
+const { state, sentinel, loadMore, retry, retryRefresh } = useCatalogRead(props)
 const record = computed(() => state.value.record)
 const auth = useAuthStore()
 const catalog = useCatalogStore()
@@ -130,7 +130,7 @@ async function remove(id) {
       </select>
     </label>
     <EventSortControls v-if="resource === 'events' && id === undefined && state.kind === 'list'" />
-    <p v-if="state.refreshing" role="status">Refreshing {{ resource }}…</p>
+    <p v-if="state.refreshing && (id !== undefined || resource === 'events')" role="status">Refreshing {{ resource }}…</p>
     <ReadState v-if="state.kind === 'loading'" kind="loading" message="Loading…"
       :variant="id === undefined ? 'grid' : 'detail'" />
     <ReadState v-else-if="state.kind === 'missing'" kind="empty" message="Record not found." />
@@ -147,12 +147,17 @@ async function remove(id) {
           <TicketCard v-else :ticket="row" />
         </li>
       </ul>
-      <div v-if="state.rows.length && resource !== 'events'" class="pagination">
+      <div v-if="resource !== 'events' && (state.rows.length || state.refreshing || state.refreshFailed)" class="pagination">
         <p role="status">
           {{ state.rows.length }} {{ state.rows.length === 1 ? resource.slice(0, -1) : resource }} loaded.
-          <span v-if="state.loadingMore">Loading more…</span>
-          <span v-else-if="!state.nextCursor">End of list.</span>
+          <span v-if="state.refreshing">Refreshing {{ resource }}…</span>
+          <span v-else-if="state.loadingMore">Loading more…</span>
+          <span v-else-if="!state.nextCursor && !state.refreshFailed">End of list.</span>
         </p>
+        <template v-if="state.refreshFailed">
+          <p role="alert">Could not refresh {{ resource }}. These results may be out of date.</p>
+          <button type="button" class="button" @click="retryRefresh">Retry refresh</button>
+        </template>
         <p v-if="state.failed" role="alert">Could not load more {{ resource }}.</p>
         <div v-if="state.loadingMore" class="continuation" aria-hidden="true">
           <span v-for="i in 3" :key="i"></span>

@@ -29,6 +29,20 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
+test('T7 invalid parent summaries fail ticket list, page and detail checks', async () => {
+  const summary = { name: 'Live', venue: 'Hall', type: 'concert', date: '2028-02-29' }
+  const { signal } = new AbortController()
+  for (const event of [null, undefined, {}, { ...summary, type: 'other' },
+    ...['name', 'venue', 'date'].map(key => ({ ...summary, [key]: null }))]) {
+    const ticket = { id: 'pass', eventId: 'show', price: 2, event }
+    apiGet.mockResolvedValueOnce(success([ticket])).mockResolvedValueOnce(success(ticket))
+    catalogPage.mockResolvedValueOnce(success({ items: [ticket], pagination: { hasMore: false, nextCursor: null } }))
+    expect(await catalog.load('tickets')).toEqual({ kind: 'error' })
+    expect(await catalog.load('tickets', 'pass')).toEqual({ kind: 'error' })
+    expect(await catalog.loadPage('tickets', undefined, signal)).toEqual({ kind: 'error' })
+  }
+})
+
 test('T7 event change rejects pending ticket display data even before watcher cancellation', async () => {
   const pending = Promise.withResolvers()
   apiGet.mockReturnValue(pending.promise)

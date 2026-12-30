@@ -197,9 +197,23 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
       await detail('events', events[0], events[0].name)
       checkEvent(events[0])
 
-      const ticketLabel = row => row.id + ' — ' + row.price
+      const ticketEvent = row => events.find(event => event.id === row.eventId)
+      const ticketLabel = row => ticketEvent(row).name.trim() || 'Unnamed event'
       await list('tickets', tickets.map(ticketLabel))
-      await detail('tickets', tickets[0], ticketLabel(tickets[0]))
+      const cards = [...host.querySelectorAll('main .ticket-card')]
+      expect(cards).toHaveLength(tickets.length)
+      for (const row of tickets) {
+        const card = cards.find(node => node.querySelector('.identifier').textContent === row.id)
+        const event = ticketEvent(row)
+        expect(card.querySelector('a').getAttribute('href')).toBe('/tickets/' + encodeURIComponent(row.id))
+        expect(card.querySelector('a').textContent).toBe(ticketLabel(row))
+        expect(card.querySelector('.stub b').textContent).toBe(String(row.price))
+        expect(card.querySelector('time').dateTime).toBe(event.date)
+        expect(card.querySelector('.venue').textContent).toBe(event.venue)
+        expect(card.querySelector('.type').textContent.trim()).toBe(event.type)
+      }
+      const ticketPath = '/tickets/' + encodeURIComponent(tickets[0].id)
+      await click('main a[href="' + ticketPath + '"]', ticketLabel(tickets[0]), ticketPath, 'main dl')
       expect(allText('dd')).toEqual([tickets[0].id, events[0].id, String(tickets[0].price)])
       await detail('events', events[0], tickets[0].eventId)
       checkEvent(events[0])

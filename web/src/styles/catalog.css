@@ -23,10 +23,12 @@
 .catalog-grid li { min-width: 0; }
 .artists { --card-min: 15rem; }
 .events { --card-min: 18rem; }
-:is(.artists, .events) .skeletons {
+.tickets { --card-min: 21rem; }
+.catalog-list .skeletons {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-min)), 1fr));
 }
 .artists .skeleton .preview { aspect-ratio: 1; }
+.tickets .skeleton .preview { aspect-ratio: 2 / 1; }
 .catalog-list .pagination {
   display: grid;
   justify-items: center;

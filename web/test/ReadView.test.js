@@ -38,7 +38,8 @@ const event = {
   id, name: 'Festival', type: 'festival', venue: 'Field', date: '2028-02-29',
   artistIds: ['one', 'one', id]
 }
-const ticket = { id, eventId: 'live', price: 0 }
+const ticket = { id, eventId: 'live', price: 0,
+  event: { name: 'Open Air', venue: 'Field', date: '2028-02-29', type: 'festival' } }
 
 let app
 afterEach(() => {
@@ -198,6 +199,36 @@ test.each(['artists', 'tickets'])('manual %s loading ignores stale pages after w
   calls[4].resolve(pageResponse([row]))
   await settle()
   expect(main.querySelector('.pagination')).toBeNull()
+})
+
+test.each([true, false])('T7 cold ticket cards show event data and retain distinct ticket targets, admin=%s', async admin => {
+  const { calls, main, catalog } = await mount('/tickets', admin)
+  const second = { ...ticket, id: 'pass', price: 12.345 }
+  const blank = { ...ticket, id: 'blank', event: { ...ticket.event, name: '  ' } }
+  calls[0].resolve(response([ticket, second, blank]))
+  await settle()
+  const cards = [...main.querySelectorAll('.ticket-card')]
+  expect(cards).toHaveLength(3)
+  expect(cards.map(card => card.querySelector('h2 a').textContent)).toEqual(['Open Air', 'Open Air', 'Unnamed event'])
+  for (const [index, row] of [ticket, second, blank].entries()) {
+    const card = cards[index]
+    expect(card.querySelectorAll('a')).toHaveLength(1)
+    const link = card.querySelector('a')
+    expect(link.getAttribute('href')).toBe('/tickets/' + encodeURIComponent(row.id))
+    expect(link.getAttribute('aria-describedby')).toBe(card.querySelector('.stub').id)
+    expect(card.querySelector('.identifier').textContent).toBe(row.id)
+    expect(card.querySelector('.stub b').textContent).toBe(String(row.price))
+    expect(card.querySelector('time').dateTime).toBe(row.event.date)
+    expect(card.querySelector('.venue').textContent).toBe(row.event.venue)
+    expect(card.querySelector('.type').textContent.trim()).toBe(row.event.type)
+  }
+  expect(!!main.querySelector('a[href="/tickets/actions/new"]')).toBe(admin)
+  catalog.invalidate('events')
+  await settle()
+  calls[1].resolve(response([{ ...ticket, event: { ...ticket.event, name: 'New show' } }]))
+  await settle()
+  expect(main.querySelector('.ticket-card h2 a').textContent).toBe('New show')
+  expect(calls.map(call => call.url)).toEqual(Array(2).fill('/api/tickets?page=1&limit=20'))
 })
 
 test('T7 event change resets ticket cursor, IDs and observer, ignoring late continuation', async () => {
@@ -693,7 +724,7 @@ test('late delete cannot label or redirect a different detail', async () => {
 test.each([
   ['artists', artist, artist.name, [id, artist.name]],
   ['events', event, event.name, [id, event.name, event.type, event.date, event.venue]],
-  ['tickets', ticket, id + ' — 0', [id, ticket.eventId, '0']],
+  ['tickets', ticket, ticket.event.name, [id, ticket.eventId, '0']],
 ])('direct list and encoded detail for %s', async (resource, row, label, fields) => {
   const path = '/' + resource
   const { calls, main } = await mount(path)

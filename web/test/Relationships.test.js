@@ -26,7 +26,11 @@ const concert = {
 const events = Array.from({ length: 300 }, (_, i) => ({
   ...concert, id: 'event-' + i, name: 'Live', venue: 'Stage ' + i
 }))
-const ticket = { id: 'seed-ticket', eventId: 'event-2', price: 18.75 }
+function summary(eventId) {
+  const { name, venue, type, date } = events.find(event => event.id === eventId)
+  return { name, venue, type, date }
+}
+const ticket = { id: 'seed-ticket', eventId: 'event-2', price: 18.75, event: summary('event-2') }
 
 async function mount({ record, resource = 'events', lookup } = {}) {
   const tickets = resource === 'tickets'
@@ -43,6 +47,7 @@ async function mount({ record, resource = 'events', lookup } = {}) {
   const find = selector => host.querySelector('main ' + selector)
   const writes = vi.fn(async (url, options) => {
     record = { id: 'generated', ...record, ...JSON.parse(options.body) }
+    if (tickets) record.event = summary(record.eventId)
     return Response.json(record, { status: options.method === 'POST' ? 201 : 200 })
   })
   const reads = []

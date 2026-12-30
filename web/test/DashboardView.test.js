@@ -39,7 +39,8 @@ const concert = {
 const festival = {
   ...concert, id: 'f', name: 'Open Air', venue: 'Park', type: 'festival', date: '2095-12-31',
 }
-const ticket = { id: 't', eventId: concert.id, price: 0 }
+const summary = { name: concert.name, venue: concert.venue, type: concert.type, date: concert.date }
+const ticket = { id: 't', eventId: concert.id, price: 0, event: summary }
 const old = { ...concert, id: 'old', name: 'Yesterday', date: '2000-01-01' }
 const response = (data, status = 200) => ({ status, ok: status < 300, json: async () => data })
 const settle = () => new Promise(resolve => setTimeout(resolve, 0))
@@ -241,6 +242,7 @@ test('T4 successful writes reload complete totals and discard an older revision'
       }
       const id = { artists: artist.id, events: concert.id, tickets: ticket.id }[resource]
       rows = [{ ...rows[0], ...JSON.parse(body), id }]
+      if (resource === 'tickets') rows[0].event = summary
       return response(rows[0], method === 'POST' ? 201 : 200)
     }
   }

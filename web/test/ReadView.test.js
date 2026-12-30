@@ -230,6 +230,30 @@ async function chooseOrder(main, key) {
   await selectSort(main, 'direction', 0, direction)
 }
 
+test('T4 event posters retain full metadata and stable artwork through sorting', async () => {
+  const { main, calls } = await mount('/events')
+  const long = { ...event, venue: 'Venue'.repeat(60), name: 'Festival'.repeat(45) }
+  calls[0].resolve(response([long, earlier]))
+  await settle()
+  const cards = () => [...main.querySelectorAll('ul.catalog-grid .event-card')]
+  expect(cards()).toHaveLength(2)
+  const original = cards()
+  for (const [index, row] of [earlier, long].entries()) {
+    const card = original[index]
+    expect(card.querySelectorAll('a')).toHaveLength(1)
+    expect(card.querySelector('h2 a').textContent).toBe(row.name)
+    expect(card.querySelector('.badge').textContent).toBe(row.type)
+    expect(card.querySelector('time').dateTime).toBe(row.date)
+    expect(card.querySelector('time').textContent).toBe(row.date)
+    expect(card.querySelector('p').textContent).toBe(row.venue)
+    expect(card.querySelector('.artwork.event.card').getAttribute('aria-hidden')).toBe('true')
+  }
+  const artwork = original[1].querySelector('.artwork')
+  await chooseOrder(main, 'date-desc')
+  expect(cards()[0].querySelector('.artwork')).toBe(artwork)
+  expect(calls.map(call => call.url)).toEqual(['/api/events'])
+})
+
 test.each([false, true])('T6 accessible event ordering without extra requests, admin=%s', async admin => {
   const { calls, main, router } = await mount('/events', admin)
   expect(main.querySelector('select')).toBeNull()

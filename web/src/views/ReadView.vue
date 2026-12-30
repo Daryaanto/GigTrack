@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Plus } from 'lucide-vue-next'
 import ArtistCard from '../components/ArtistCard.vue'
+import EventCard from '../components/EventCard.vue'
 import ReadState from '../components/ReadState.vue'
 import '../styles/catalog.css'
 import { enabledResources } from '../catalogForm.js'
@@ -122,12 +123,11 @@ async function remove(id) {
       :message="'Could not load ' + resource + '.'" :retry="retry" />
     <template v-else-if="state.kind === 'list'">
       <ReadState v-if="!state.rows.length" kind="empty" :message="'No ' + resource + ' yet.'" />
-      <ul v-else :class="{ 'catalog-grid': resource === 'artists' }">
+      <ul v-else :class="{ 'catalog-grid': resource !== 'tickets' }">
         <li v-for="row in listRows" :key="row.id">
           <ArtistCard v-if="resource === 'artists'" :artist="row" />
-          <RouterLink v-else :to="detail(resource, row.id)">
-            {{ resource === 'tickets' ? row.id + ' — ' + row.price : row.name.trim() ? row.name : row.id }}
-          </RouterLink>
+          <EventCard v-else-if="resource === 'events'" :event="row" catalog />
+          <RouterLink v-else :to="detail(resource, row.id)">{{ row.id }} — {{ row.price }}</RouterLink>
         </li>
       </ul>
       <div v-if="state.rows.length && resource !== 'events'" class="pagination">

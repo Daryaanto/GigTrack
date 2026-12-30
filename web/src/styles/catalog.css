@@ -22,7 +22,10 @@
 }
 .catalog-grid li { min-width: 0; }
 .artists { --card-min: 15rem; }
-.artists .skeletons { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-min)), 1fr)); }
+.events { --card-min: 18rem; }
+:is(.artists, .events) .skeletons {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-min)), 1fr));
+}
 .artists .skeleton .preview { aspect-ratio: 1; }
 .catalog-list .pagination {
   display: grid;

@@ -9,9 +9,15 @@ export function useCatalogRead(props) {
   const retry = ref(0)
   let next
 
+  // Only mounted ticket pages and details display the parent event summary.
+  const displayRevision = () => props.resource === 'tickets'
+    ? `${catalog.revision.tickets}/${catalog.revision.events}`
+    : catalog.revision[props.resource]
+
   watchRead(props, retry,
     ({ resource, id, refresh, signal, read, stale }) => {
       const paged = id === undefined && (resource === 'artists' || resource === 'tickets')
+      const dependency = resource === 'tickets' ? 'events' : undefined
       const ids = new Set()
       const cursors = new Set()
       const retain = refresh && !paged && ['list', 'detail'].includes(state.value.kind)
@@ -22,8 +28,8 @@ export function useCatalogRead(props) {
         const previous = state.value
         if (stale() || previous.loadingMore) return
         if (cursor) state.value = { ...previous, loadingMore: true, failed: false }
-        const load = () => paged ? catalog.loadPage(resource, cursor, signal)
-          : catalog.load(resource, id, signal)
+        const load = () => paged ? catalog.loadPage(resource, cursor, signal, dependency)
+          : catalog.load(resource, id, signal, dependency)
         read(load, result => publish(result, previous, cursor), refresh && !cursor)
       }
 
@@ -51,7 +57,7 @@ export function useCatalogRead(props) {
         if (state.value.nextCursor) void request(state.value.nextCursor)
       }
       void request()
-    })
+    }, displayRevision)
 
   watchPostEffect(cleanup => {
     const current = state.value

@@ -89,6 +89,10 @@ Ticket list entries, paginated items, detail responses and successful POST and P
 
 Changes saved through GigTrack appear in other signed-in sessions. The browser listens to `catalog_metadata/versions` and reloads the affected collection through Express. Artist and Ticket lists restart at page one after a matching change. Event sort selections and unsaved form edits are preserved. Direct console edits and seed writes bypass live notifications.
 
+An open ticket list or ticket detail also refreshes on **any event change** because the shared counter does not identify individual events. The existing listener groups event and ticket counters in a 100 ms window. One combined flush triggers one replacement GET for the mounted display, either page one or the current detail, including the usual event and artist validation reads. A later batch, an immediate local write acknowledgement, further scrolling, a late initial snapshot after the 250 ms startup deadline or a single delayed retry can produce additional requests.
+
+No background ticket refresh runs on inactive routes. Dashboard totals and ticket editor drafts keep their original ticket dependency. The dashboard event statistics and editor event choices still refresh independently. This uses the existing listener without polling or per-ticket lookups.
+
 The local Firestore emulator loads the repository rules. For cloud verification, publish the tested rules in the matching Firebase project before testing with separate Admin and User sessions. The first successful catalog mutation creates the versions document. See the [verification steps](work/done/realtime-updates/test-report.md#student-verification).
 
 ### Browsing Artists and Tickets

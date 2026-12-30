@@ -172,7 +172,7 @@ test.each(['artists', 'tickets'])('manual %s loading ignores stale pages after w
   await settle()
   main.querySelector('.pagination button').click()
   await settle()
-  catalog.invalidate('events')
+  catalog.invalidate(resource === 'artists' ? 'events' : 'artists')
   await settle()
   expect(calls).toHaveLength(2)
   expect(calls[1].signal.aborted).toBe(false)
@@ -198,6 +198,56 @@ test.each(['artists', 'tickets'])('manual %s loading ignores stale pages after w
   calls[4].resolve(pageResponse([row]))
   await settle()
   expect(main.querySelector('.pagination')).toBeNull()
+})
+
+test('T7 event change resets ticket cursor, IDs and observer, ignoring late continuation', async () => {
+  const observers = []
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(notify) {
+      this.enter = () => notify([{ isIntersecting: true }])
+      observers.push(this)
+    }
+    observe() {}
+    disconnect = vi.fn()
+  })
+  const { main, calls, catalog } = await mount('/tickets', false, true)
+  calls[0].resolve(pageResponse([ticket], 'same'))
+  await settle()
+  observers[0].enter()
+  await settle()
+  catalog.invalidate('events')
+  await settle()
+  expect(calls[1].signal.aborted).toBe(true)
+  expect(observers[0].disconnect).toHaveBeenCalledOnce()
+  expect(calls[2].url).toBe('/api/tickets?page=1&limit=20')
+  calls[2].resolve(pageResponse([{ ...ticket, price: 7 }], 'same'))
+  calls[1].resolve(pageResponse([{ ...ticket, id: 'old' }]))
+  await settle()
+  observers[0].enter()
+  expect(main.querySelectorAll('li')).toHaveLength(1)
+  expect(main.querySelector('li').textContent).toContain('7')
+  observers[1].enter()
+  await settle()
+  expect(calls).toHaveLength(4)
+  expect(calls[3].url).toBe(calls[1].url)
+  calls[3].resolve(pageResponse([{ ...ticket, id: 'new' }]))
+  await settle()
+  expect(main.querySelectorAll('li')).toHaveLength(2)
+})
+
+test('T7 combined ticket and event invalidation replaces a cold detail once and rejects the stale reply', async () => {
+  const { main, calls, catalog } = await mount('/tickets/pass')
+  catalog.invalidate('events')
+  catalog.invalidate('tickets')
+  await settle()
+  expect(calls.map(call => call.url)).toEqual(['/api/tickets/pass', '/api/tickets/pass'])
+  expect(calls[0].signal.aborted).toBe(true)
+  calls[1].resolve(response({ ...ticket, id: 'pass', price: 55 }))
+  await settle()
+  calls[0].resolve(response({ ...ticket, id: 'pass', price: 99 }))
+  await settle()
+  expect(main.textContent).toContain('55')
+  expect(main.textContent).not.toContain('99')
 })
 
 test.each(['artists', 'tickets'])('initial %s service errors never trigger a full read', async resource => {

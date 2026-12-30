@@ -77,6 +77,17 @@ async function open(account = reader, data = {}) {
   return { router, calls, host, main, text, catalog: useCatalogStore(pinia) }
 }
 
+test('T7 event revisions refresh Dashboard events without fetching ticket totals again', async () => {
+  const data = { events: [concert], tickets: [ticket] }
+  const { calls, text, catalog } = await open(reader, data)
+  data.events = [festival]
+  catalog.invalidate('events')
+  await settle()
+  expect(calls.slice(3).map(call => call.path)).toEqual(['/api/events'])
+  expect(text('ol a')).toEqual(['Open Air'])
+  expect(text('dd').at(-1)).toBe('1')
+})
+
 test('T3 dashboard reflects live metadata, failure, retry and logout without extra reads', async () => {
   const { host, calls } = await open()
   const status = () => host.querySelector('.feedback [role=status]')

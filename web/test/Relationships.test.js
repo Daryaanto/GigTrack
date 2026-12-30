@@ -45,8 +45,10 @@ async function mount({ record, resource = 'events', lookup } = {}) {
     record = { id: 'generated', ...record, ...JSON.parse(options.body) }
     return Response.json(record, { status: options.method === 'POST' ? 201 : 200 })
   })
+  const reads = []
   vi.stubGlobal('fetch', async (url, options) => {
     if (options.method) return writes(url, options)
+    reads.push(url)
     if (url === (tickets ? '/api/events' : '/api/artists')) return lookup()
     return Response.json(record)
   })
@@ -67,8 +69,23 @@ async function mount({ record, resource = 'events', lookup } = {}) {
     await nextTick()
   }
   const button = text => [...host.querySelectorAll('main button')].find(item => item.textContent === text)
-  return { find, set, writes, button, router, host, catalog: useCatalogStore(pinia) }
+  return { find, set, writes, button, router, host, reads, catalog: useCatalogStore(pinia) }
 }
+
+test('T7 dirty ticket editor refreshes only event choices and retains its draft and selection', async () => {
+  const lookup = vi.fn(async () => Response.json([events[2]]))
+  const { catalog, find, set, reads, writes } = await mount({ resource: 'tickets', record: ticket, lookup })
+  await vi.waitFor(() => expect(find('#relationship')?.value).toBe(ticket.eventId))
+  expect(reads.slice().sort()).toEqual(['/api/events', '/api/tickets/seed-ticket'])
+  await set('#ticket-price', '45.67')
+  lookup.mockResolvedValueOnce(Response.json([{ ...events[2], venue: 'Updated venue' }]))
+  catalog.invalidate('events')
+  await vi.waitFor(() => expect(find('#relationship').textContent).toContain('Updated venue'))
+  expect(reads.slice(2)).toEqual(['/api/events'])
+  expect(find('#ticket-price').value).toBe('45.67')
+  expect(find('#relationship').value).toBe(ticket.eventId)
+  expect(writes).not.toHaveBeenCalled()
+})
 
 test('T4 refresh keeps search, updates pristine edits and exposes unavailable artists even when empty', async () => {
   const record = { ...concert }

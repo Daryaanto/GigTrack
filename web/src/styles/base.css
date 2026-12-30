@@ -15,6 +15,13 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; overflow-wrap: anywhere; }
+/* Leave room for keyboard focus rings and the fixed Firebase Auth emulator banner. */
+html { scroll-padding-block: var(--space-2); }
+html:has(body > .firebase-emulator-warning) {
+  --warning-space: 4.5rem;
+  scroll-padding-bottom: var(--warning-space);
+}
+body:has(> .firebase-emulator-warning) { padding-bottom: var(--warning-space); }
 img, svg { max-width: 100%; }
 fieldset, main, section, article { min-width: 0; }
 a { text-underline-offset: .2em; }
@@ -95,6 +102,7 @@ input:not([type="checkbox"], [type="radio"]), select, textarea {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
+main:focus-visible { outline-offset: -3px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

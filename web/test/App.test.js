@@ -85,6 +85,34 @@ async function mountApp(initialPath) {
   return { host, clickLink, expectPage, store, button, expectTheme, unmount }
 }
 
+test('compact header follows visual order and keeps focus when the breakpoint changes', async () => {
+  const narrow = Object.assign(new EventTarget(), { matches: true })
+  vi.stubGlobal('matchMedia', () => narrow)
+  onTestFinished(() => vi.unstubAllGlobals())
+  const { host } = await mountApp('/')
+  document.body.append(host)
+  onTestFinished(() => host.remove())
+  await nextTick()
+  const menu = host.querySelector('.menu')
+  const theme = host.querySelector('.theme')
+  const first = host.querySelector('nav a')
+  expect(theme.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  menu.click()
+  await nextTick()
+  first.focus()
+  narrow.matches = false
+  narrow.dispatchEvent(new Event('change'))
+  await nextTick()
+  expect(document.activeElement).toBe(first)
+  expect(first.compareDocumentPosition(theme) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(menu.getAttribute('aria-expanded')).toBe('false')
+  narrow.matches = true
+  narrow.dispatchEvent(new Event('change'))
+  await nextTick()
+  expect(document.activeElement).toBe(menu)
+  expect(host.querySelectorAll('#primary')).toHaveLength(1)
+})
+
 test('menu dismissal restores focus and navigation focuses the destination', async () => {
   const { host, clickLink } = await mountApp('/')
   document.body.append(host)

@@ -32,6 +32,12 @@ export function project(collection, snapshot) {
   throw new Error('Invalid document fields')
 }
 
+export function ticketResponse(ticket, event) {
+  if (!event || event.id !== ticket.eventId) throw new Error('Missing ticket event')
+  const { name, venue, date, type } = event
+  return { ...ticket, event: { name, venue, date, type } }
+}
+
 async function referencedRecords(db, collection, ids) {
   const refs = [...new Set(ids)].map(id => db.collection(collection).doc(id))
   if (!refs.length) return []
@@ -56,12 +62,16 @@ export async function readRecords(collection, id, page, { db } = getConnection()
   if (detail && !docs[0].exists) return null
 
   const visible = page ? docs.slice(0, page.limit) : docs
-  const rows = visible.map(doc => project(collection, doc))
+  let rows = visible.map(doc => project(collection, doc))
   if (collection !== 'artists') {
     const events = collection === 'tickets'
       ? await referencedRecords(db, 'events', rows.map(row => row.eventId))
       : rows
     await referencedRecords(db, 'artists', events.flatMap(event => event.artistIds))
+    if (collection === 'tickets') {
+      const byId = new Map(events.map(event => [event.id, event]))
+      rows = rows.map(ticket => ticketResponse(ticket, byId.get(ticket.eventId)))
+    }
   }
   if (page) return pageResponse(page, rows, docs.length > page.limit)
   return detail ? rows[0] : rows

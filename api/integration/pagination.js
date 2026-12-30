@@ -59,7 +59,12 @@ test('bounded persisted artist and ticket queries survive deleted anchors', asyn
   })
   const tickets = []
   for (let i = 0; i < 7; i++) {
-    tickets.push(await create('tickets', { price: 10 + i, eventId: event.id }))
+    const fields = { price: 10 + i, eventId: event.id }
+    const row = await create('tickets', fields)
+    const { name, venue, date, type } = event
+    assert.deepEqual(row, { id: row.id, ...fields, event: { name, venue, date, type } })
+    assert.deepEqual((await db.collection('tickets').doc(row.id).get()).data(), fields)
+    tickets.push(row)
   }
   await traverse('tickets', tickets)
 })

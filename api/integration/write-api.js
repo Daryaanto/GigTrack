@@ -69,6 +69,7 @@ test('T4 authenticated HTTP writes and protected reads', async t => {
         for (const source of ['seed', 'manual', 'API']) {
           await t.test(source + ' records obey the same access and deletion rules', async () => {
             const ids = {}
+            let summary
             for (const key of keys) {
               const { id: seedId, ...generated } = seed[key][0]
               const fields = source === 'seed' ? generated : {
@@ -76,6 +77,7 @@ test('T4 authenticated HTTP writes and protected reads', async t => {
                 events: { name: 'Live', venue: 'Stage', date: '2028-02-29', type: 'concert', artistIds: [ids.artists] },
                 tickets: { eventId: ids.events, price: 12 }
               }[key]
+              const extra = key === 'tickets' ? { event: summary } : {}
               let id
               if (source === 'API') {
                 await request(user, 'POST', key, 403, fields)
@@ -84,7 +86,7 @@ test('T4 authenticated HTTP writes and protected reads', async t => {
                 id = created.id
                 assert.match(id, /^[a-zA-Z0-9]{20}$/)
                 remember(key, id)
-                assert.deepEqual(created, { id, ...fields })
+                assert.deepEqual(created, { id, ...fields, ...extra })
               } else {
                 id = source === 'seed' ? seedId : 'manual % ' + key
                 await remember(key, id).create(fields)
@@ -94,17 +96,25 @@ test('T4 authenticated HTTP writes and protected reads', async t => {
               const ref = db.collection(key).doc(id)
               for (const role of [user, admin]) {
                 const list = await request(role, 'GET', key, 200)
-                assert.deepEqual(list.find(row => row.id === id), { id, ...fields })
-                assert.deepEqual(await request(role, 'GET', path, 200), { id, ...fields })
+                assert.deepEqual(list.find(row => row.id === id), { id, ...fields, ...extra })
+                assert.deepEqual(await request(role, 'GET', path, 200), { id, ...fields, ...extra })
               }
               await request(user, 'PATCH', path, 403, changes[key])
               await request(user, 'DELETE', path, 403)
               await request(admin, 'PATCH', path, 400, {})
+              if (key === 'tickets') {
+                await request(admin, 'POST', key, 400, { ...fields, ...extra })
+                await request(admin, 'PATCH', path, 400, extra)
+              }
               assert.deepEqual((await ref.get()).data(), fields)
               const updated = { ...fields, ...changes[key] }
-              assert.deepEqual(await request(admin, 'PATCH', path, 200, changes[key]), { id, ...updated })
-              assert.deepEqual(await request(user, 'GET', path, 200), { id, ...updated })
+              assert.deepEqual(await request(admin, 'PATCH', path, 200, changes[key]), { id, ...updated, ...extra })
+              assert.deepEqual(await request(user, 'GET', path, 200), { id, ...updated, ...extra })
               assert.deepEqual((await ref.get()).data(), updated)
+              if (key === 'events') {
+                const { name, venue, date, type } = updated
+                summary = { name, venue, date, type }
+              }
             }
             for (const key of ['artists', 'events']) {
               await request(admin, 'DELETE', key + '/' + encodeURIComponent(ids[key]), 409)

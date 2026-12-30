@@ -1,5 +1,5 @@
 import { serverFirestore } from './firebase-admin.js'
-import { project } from './read-records.js'
+import { project, ticketResponse } from './read-records.js'
 import { CatalogError, catalogFields, validateCatalogBody, validWriteId } from './catalog-validation.js'
 
 async function checkArtists(tx, db, ids, stored) {
@@ -17,7 +17,9 @@ async function checkParents(tx, db, collection, record) {
   } else if (collection === 'tickets') {
     const event = await tx.get(db.collection('events').doc(record.eventId))
     if (!event.exists) throw new CatalogError(400, 'The referenced event does not exist')
-    await checkArtists(tx, db, project('events', event).artistIds, true)
+    const parent = project('events', event)
+    await checkArtists(tx, db, parent.artistIds, true)
+    return parent
   }
 }
 
@@ -52,7 +54,7 @@ async function publishChange(tx, db, collection) {
   return version
 }
 
-export async function writeRecord(collection, method, id, body) {
+export async function writeRecord(collection, method, id, body, connection) {
   if (!Object.hasOwn(catalogFields, collection) || !['POST', 'PATCH', 'DELETE'].includes(method)) {
     throw new Error('Unsupported catalog operation')
   }
@@ -64,7 +66,7 @@ export async function writeRecord(collection, method, id, body) {
     validateCatalogBody(collection, body, { partial: !create })
   }
 
-  const db = serverFirestore()
+  const db = connection?.db ?? serverFirestore()
   const source = db.collection(collection)
   const ref = create ? source.doc() : source.doc(id)
   return db.runTransaction(async tx => {
@@ -85,10 +87,11 @@ export async function writeRecord(collection, method, id, body) {
       validateCatalogBody(collection, record)
     }
 
-    await checkParents(tx, db, collection, record)
+    const parent = await checkParents(tx, db, collection, record)
     const version = await publishChange(tx, db, collection)
     if (create) tx.create(ref, record)
     else tx.update(ref, body)
-    return { record: { id: ref.id, ...record }, version }
+    const result = { id: ref.id, ...record }
+    return { record: collection === 'tickets' ? ticketResponse(result, parent) : result, version }
   })
 }

@@ -77,11 +77,13 @@ While signed in, select **Artists**, **Events** or **Tickets**. A fresh emulator
 | --- | --- | --- |
 | `/artists` | `/api/artists` | `id`, `name` |
 | `/events` | `/api/events` | `id`, `name`, `venue`, `type` (concert or festival), `date` (YYYY-MM-DD), `artistIds` (array of strings) |
-| `/tickets` | `/api/tickets` | `id`, `eventId`, `price` (finite number, no assumed currency) |
+| `/tickets` | `/api/tickets` | `id`, `eventId`, `price` (finite number, no assumed currency), `event` (response only) |
 
 Send exactly one `Authorization: Bearer <Firebase ID token>` header on all six reads and on `GET /api/auth/admin`. Missing or invalid credentials return 401 (`Unauthorized`) with a Bearer challenge. Verification service failures return 503 (`Authentication unavailable`). Both signed-in roles see the same catalog, including seeded records.
 
-Append `/:id` to a collection path for details, encoding the document ID once as a URL segment. All scalar fields except price are strings. A bare collection GET returns a JSON array (possibly `[]`). A detail GET returns one object. Both return HTTP 200 on success. The API takes `id` from the document path.
+Append `/:id` to a collection path for details, encoding the document ID once as a URL segment. IDs, names, venues, event types and dates are strings. A bare collection GET returns a JSON array (possibly `[]`). A detail GET returns one object. Both return HTTP 200 on success. The API takes `id` from the document path.
+
+Ticket list entries, paginated items, detail responses and successful POST and PATCH responses include an `event` object containing only `name`, `venue`, `date` and `type`. The API reuses the event already read for relationship validation, adding zero Firestore reads per request. This summary is never stored on a ticket. Sending `event` in a write body returns HTTP 400. Deploy the API change before using a client that requires the summary.
 
 ### Real-time catalog updates
 
@@ -160,7 +162,18 @@ For POST and PATCH send an `application/json` object up to 1 MiB. Extra fields, 
 
 Names and venues must be nonblank strings. Use a real calendar date in `YYYY-MM-DD`. A concert needs exactly one artist and a festival at least two. All artist IDs must be distinct and reference existing artists. Tickets require an existing event and a finite positive numeric price. Write IDs must be nonblank, valid Unicode of at most 1,500 UTF-8 bytes, without slashes. The values `.`, `..` and IDs matching `^__.*__$` are reserved. Encode path IDs once.
 
-PATCH validates the resulting record. To convert a concert to a festival, send the new type and complete lineup together. For a price change, PATCH the ticket with `{"price":30}` and expect `{"id":"<ticket-id>","eventId":"<event-id>","price":30}`. To clean up temporary records, delete the ticket, event and artist in that order. Reassign or remove dependents first because deletes never cascade.
+PATCH validates the resulting record. To convert a concert to a festival, send the new type and complete lineup together. For the concert example above, PATCH the ticket with `{"price":30}` and expect the following response.
+
+```json
+{
+  "id": "<ticket-id>",
+  "eventId": "<event-id>",
+  "price": 30,
+  "event": { "name": "Evening set", "venue": "Hall A", "date": "2028-02-29", "type": "concert" }
+}
+```
+
+To clean up temporary records, delete the ticket, event and artist in that order. Reassign or remove dependents first because deletes never cascade.
 
 Errors use one field, for example `{"error":"An event still references this artist"}`. Expect 400 for invalid input or missing references, 401 for missing, expired or invalid credentials, 403 for regular users, 404 for absent update or delete targets, 409 for referenced parents, 500 for unexpected write failures and 503 if token verification is unavailable.
 

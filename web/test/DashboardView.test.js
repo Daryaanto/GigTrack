@@ -114,13 +114,18 @@ test.each([false, true])('T2 direct access, links, history and re-entry for admi
     artists: [artist], events: [concert, old, festival], tickets: [ticket],
   })
   expect(host.querySelector('nav a[aria-current="page"]').textContent).toBe('Dashboard')
-  expect(text('dt')).toEqual(['Total artists', 'Total events', 'Concerts', 'Festivals',
+  expect(text('dt').map(label => label.trim())).toEqual(['Total artists', 'Total events', 'Concerts', 'Festivals',
     'Upcoming (including today, local time)', 'Past', 'Total ticket entries'])
   expect(text('dd')).toEqual(['1', '3', '2', '1', '2', '1', '1'])
   expect(text('ol a')).toEqual(['Open Air', 'Solo'])
-  expect(text('ol span')).toEqual(['2095-12-31 · festival · Park', '2096-02-29 · concert · Hall'])
+  expect(text('ol time')).toEqual(['2095-12-31', '2096-02-29'])
+  expect([...main.querySelectorAll('ol time')].map(node => node.dateTime)).toEqual([festival.date, concert.date])
+  expect(text('ol .badge')).toEqual(['festival', 'concert'])
+  expect(text('ol p')).toEqual(['Park', 'Hall'])
+  expect(main.querySelectorAll('ol .artwork.event.card')).toHaveLength(2)
+  expect(main.querySelector('.banner a').textContent.trim()).toBe('Explore events')
   expect([...main.querySelectorAll('a')].map(link => link.getAttribute('href'))).toEqual([
-    '/artists', '/events', '/tickets', '/events/f', '/events/' + encodeURIComponent(concert.id),
+    '/events', '/artists', '/events', '/tickets', '/events/f', '/events/' + encodeURIComponent(concert.id),
   ])
   expect(calls.map(call => call.path).sort()).toEqual(['/api/artists', '/api/events', '/api/tickets'])
   await router.push('/about')
@@ -135,6 +140,15 @@ test.each([false, true])('T2 direct access, links, history and re-entry for admi
   expect(main.textContent).toContain('Track concerts')
   await router.push('/about')
   expect(main.textContent).toContain('About GigTrack')
+})
+
+test('T3 previews five ordered cards without limiting the upcoming count or fetching details', async () => {
+  const events = ['f', 'e', 'b', 'd', 'a', 'c'].map(id => ({ ...concert, id, name: id.repeat(100) }))
+  const { main, text, calls } = await open(reader, { events: [...events, old] })
+  expect(text('ol a')).toEqual(['a', 'b', 'c', 'd', 'e'].map(id => id.repeat(100)))
+  expect(text('dd')).toEqual(['0', '7', '7', '0', '6', '1', '0'])
+  expect(main.querySelectorAll('ol li')).toHaveLength(5)
+  expect(calls).toHaveLength(3)
 })
 
 test('T2 blank event names retain readable links including whitespace-only IDs', async () => {
@@ -197,7 +211,7 @@ test.each([
 test('T3 expired session gives sign-in guidance and no false ticket count', async () => {
   const { text } = await open(reader, { tickets: () => response(null, 401) })
   expect(text('[role=alert]')[0]).toContain('Sign out and sign in again.')
-  expect(text('dt')).not.toContain('Total ticket entries')
+  expect(text('dt').map(label => label.trim())).not.toContain('Total ticket entries')
   expect(text('button')).toEqual([])
 })
 

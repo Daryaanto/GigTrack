@@ -27,12 +27,12 @@
 - [x] Task 11 — Advanced Multi-Criteria Sorting (`advanced-sorting`, +5) ([PR #15](https://github.com/Daryaanto/GigTrack/pull/15))
 - [x] Task 12 — Infinite Scroll & Pagination for Artists and Tickets (`infinite-scroll`, +5) ([PR #16](https://github.com/Daryaanto/GigTrack/pull/16))
 - [x] Task 13 — Real-Time Updates (`realtime-updates`, +5) ([PR #17](https://github.com/Daryaanto/GigTrack/pull/17))
-- [ ] Task 14 — UI/UX Design & Polish
-- [ ] Task 15 — Assignment Compliance Audit
-- [ ] Task 16 — Firebase Storage (+5)
+- [x] Task 14 — UI/UX Design & Polish (`ui-ux-polish`, Electric Night) ([PR #18](https://github.com/Daryaanto/GigTrack/pull/18))
+- [ ] Task 15 — Firebase Storage (optional, +5)
+- [ ] Task 16 — Assignment Compliance Audit
 - [ ] Task 17 — Complete Deployment (+10)
 
-The [assignment](https://mihai-gheorghe.gitbook.io/tic/evaluation/individual-assignment) caps the total bonus at 25 points. Listed points are subject to evaluator acceptance. Tasks involving potential infrastructure costs come last.
+The [assignment](https://mihai-gheorghe.gitbook.io/tic/evaluation/individual-assignment) caps the total bonus at 25 points. Listed points are subject to evaluator acceptance.
 
 ## Authentication follow-ups
 

@@ -4,7 +4,7 @@ artifact: pr
 branch: ui-ux-polish
 base: main
 updated_commit: none
-pr: not created
+pr: https://github.com/Daryaanto/GigTrack/pull/18
 ---
 
 # feat(ui-ux-polish): introduce Electric Night and refresh ticket event details

@@ -14,7 +14,7 @@
 - `vue-foundation` — Vite and Vitest share the Vue plugin in `web/vite.config.js` so the jsdom integration tests compile the same Vue components as the production build.
 - `frontend-routing-state` — `web/src/router.js` uses Vue Router with HTML5 history for direct links and browser navigation. Hosts must serve `index.html` for client routes on refresh.
 - `frontend-routing-state` — `App.vue` keeps navigation and the theme button outside `RouterView` so they remain available on Home, About and the missing-page view. The catch-all route preserves the requested URL.
-- `frontend-routing-state` — `web/src/main.js` creates a Pinia instance per app. The store in `web/src/stores/theme.js` keeps the theme in memory so it survives navigation and resets to light on reload.
+- `frontend-routing-state` — `web/src/main.js` creates a Pinia instance per app.
 
 - `firestore-setup` — `api/src/firestore.js` opens a named Firebase Admin app on demand only for `demo-gigtrack` at `127.0.0.1:8080` to prevent cloud access and keep startup independent of storage.
 - `firestore-setup` — `api/scripts/check-firestore.js` reads one random missing document and closes the app under a 10-second timeout to verify connectivity without changing data.
@@ -81,6 +81,11 @@
 - `advanced-sorting` — Client sorting reuses full Events reads. Its cost grows with the collection as described in [technical debt](TECH_DEBT.md#open).
 - `infinite-scroll` — The authenticated router validates page parameters and collection-specific cursors in `pagination.js`. For Artists and Tickets, `read-records.js` orders by Firestore document ID, resumes with `startAfter` and requests one extra document to detect another page. It validates relationships only for visible tickets. The cursor stores the last visible ID, so deleting that document does not prevent continuation.
 - `infinite-scroll` — `useCatalogRead.js` shares one continuation request between the intersection observer and the manual button. It suppresses duplicate IDs, rejects repeated cursors and discards obsolete responses after navigation, session changes or catalog invalidation. Retry preserves earlier rows. Dashboard, Events and form selectors use separate full reads, so totals, sort order and available choices are independent of loaded pages.
+- `ui-ux-polish` — `web/index.html` applies the stored theme before paint, defaulting to dark. Pinia reads that initial value and updates the page before attempting persistence so blocked storage cannot prevent switching.
+- `ui-ux-polish` — Electric Night shares CSS tokens, local fonts, Lucide icons and deterministic `EntityImage` artwork so cards and details work without an image service.
+- `ui-ux-polish` — `AppNavbar` manages responsive navigation and focus. `LiveStatus` exposes listener recovery across routes and `ReadState` keeps loading, empty and retry feedback consistent.
+- `ui-ux-polish` — Ticket reads, including pages, and successful POST and PATCH responses reuse validated event data for a response-only `event` summary (name, venue, date and type). This avoids additional reads and leaves Firestore documents and write inputs unchanged.
+- `ui-ux-polish` — `useCatalogRead.js` refreshes visible ticket lists and details on event changes. Grouping event and ticket notifications avoids duplicate requests in a batch while keeping draft and dashboard ticket reads independent.
 
 ## Planned decisions
 

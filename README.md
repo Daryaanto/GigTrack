@@ -23,10 +23,9 @@ On Windows, if Vite reports a missing Rolldown binding, check which Node executa
 
 Open the URL Vite prints. Home, About, theme switching and missing-page recovery work independently. For Artists, Events and Tickets, follow the [local browsing setup](#browse-local-records).
 
-- **Home** (`/`) shows “GigTrack” and “Track concerts, festivals, artists and tickets.”
-- **About** (`/about`) shows “About GigTrack”. The links and browser Back and Forward buttons change pages without reloading. The current link appears in bold.
-- Open `/missing` to see “Page not found” at the requested URL. Select **Home** to return to `/`.
-- Select **Switch to dark** and navigate between pages. The theme stays dark until you select **Switch to light** or reload the page.
+- Visit **Home** (`/`) and **About** (`/about`). Press Tab to reach **Skip to content**. On narrow screens, open **Navigation** and press Escape to return focus to its button.
+- Electric Night starts in dark mode. Choose **Switch to light** or **Switch to dark**. GigTrack remembers your choice in local storage (`gigtrack-theme`). If storage is blocked, switching still works until reload.
+- Open `/missing` to see **Page not found** and select **Return home**.
 
 Stop Vite with Ctrl+C. To build the production files in `web/dist/` and preview them locally, run the following commands and open the printed preview URL.
 
@@ -86,6 +85,8 @@ Append `/:id` to a collection path for details, encoding the document ID once as
 Ticket list entries, paginated items, detail responses and successful POST and PATCH responses include an `event` object containing only `name`, `venue`, `date` and `type`. The API reuses the event already read for relationship validation, adding zero Firestore reads per request. This summary is never stored on a ticket. Sending `event` in a write body returns HTTP 400. Deploy the API change before using a client that requires the summary.
 
 ### Real-time catalog updates
+
+Dashboard shows whether live updates are connecting, connected or unavailable. If the connection fails, select **Retry live updates** from the warning on any signed-in page.
 
 Changes saved through GigTrack appear in other signed-in sessions. The browser listens to `catalog_metadata/versions` and reloads the affected collection through Express. Artist and Ticket lists restart at page one after a matching change. Event sort selections and unsaved form edits are preserved. Direct console edits and seed writes bypass live notifications.
 
@@ -276,7 +277,7 @@ Use **Move up** and **Move down** to change priority. Each field can appear once
 
 ## Technology Stack
 
-The API uses Node.js, Express 5 and the Firebase Admin SDK for ID token verification and Firestore access. The web client uses Vue 3, Vite, Vue Router for navigation and Pinia for theme, session and catalog state. The Firebase web SDK handles authentication.
+The API uses Node.js, Express 5 and the Firebase Admin SDK for ID token verification and Firestore access. The web client uses Vue 3, Vite, Vue Router for navigation and Pinia for theme, session and catalog state. The Firebase web SDK handles authentication and listens for catalog changes. Electric Night uses local Inter and Space Grotesk fonts, Lucide icons and generated artwork. See the [visual checks](work/done/ui-ux-polish/test-report.md#exploratory-checks).
 
 Task 2.a started with a manual Vite setup. After Task 4, GigTrack migrated to an official `create-vue@3.20261210.1` JavaScript scaffold with Vue Router, Pinia and Vitest. The [migration record](work/done/vue-scaffold-compliance/scaffold.md) documents the generator command, file comparisons and verification. The generator requires Node.js `^22.18.0` or `>=24.12.0`. You can run the checked-in client without generating a project.
 

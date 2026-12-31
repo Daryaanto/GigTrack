@@ -6,10 +6,11 @@ import { useCatalogStore } from '../stores/catalog.js'
 
 const catalog = useCatalogStore()
 const panel = ref(null)
+const addButton = ref(null)
 const summary = computed(() => catalog.eventSort.map(({ field, direction }) => {
   const option = eventSortFields[field]
   return option.label + ' · ' + option.directions[direction]
-}).join(' → '))
+}).join(' → ') || 'Newest first')
 const unusedFields = computed(() => Object.keys(eventSortFields).filter(field =>
   !catalog.eventSort.some(criterion => criterion.field === field)))
 
@@ -35,10 +36,12 @@ function add() {
   focus(index)
 }
 
-function remove(index) {
+async function remove(index) {
   const criteria = catalog.eventSort.filter((_, position) => position !== index)
   catalog.setEventSort(criteria)
-  focus(Math.min(index, criteria.length - 1))
+  if (criteria.length) return focus(Math.min(index, criteria.length - 1))
+  await nextTick()
+  addButton.value?.focus()
 }
 
 function move(index, offset, control) {
@@ -90,14 +93,14 @@ function move(index, offset, control) {
           title="Move down" :aria-label="'Move down criterion ' + (index + 1)" @click="move(index, 1, 'down')">
           <ArrowDown aria-hidden="true" :size="18" />
         </button>
-        <button type="button" class="button remove" :disabled="catalog.eventSort.length === 1"
+        <button type="button" class="button remove"
           :aria-label="'Remove criterion ' + (index + 1)" @click="remove(index)">
           <X aria-hidden="true" :size="18" /><span>Remove</span>
         </button>
       </div>
     </fieldset>
     <div class="sort-actions footer">
-      <button type="button" class="button" :disabled="!unusedFields.length" @click="add">
+      <button ref="addButton" type="button" class="button" :disabled="!unusedFields.length" @click="add">
         <Plus aria-hidden="true" :size="18" /><span>Add criterion</span>
       </button>
       <button type="button" class="button reset" @click="catalog.resetEventSort()">

@@ -27,15 +27,14 @@ const descriptions = {
   events: 'Browse concerts and festivals by date, venue, type or name.',
   tickets: 'Explore ticket records and their listed prices.',
 }
-const { state, sentinel, loadMore, retry, retryRefresh } = useCatalogRead(props)
+const { state, sentinel, eventLimit, canReveal, loadMore, retry, retryRefresh } = useCatalogRead(props)
 const record = computed(() => state.value.record)
 const auth = useAuthStore()
 const catalog = useCatalogStore()
-const listRows = computed(() => {
-  if (state.value.kind !== 'list') return []
-  const rows = state.value.rows
-  return props.resource === 'events' ? sortEvents(rows, catalog.eventSort) : rows
-})
+const rows = computed(() => state.value.rows ?? [])
+const orderedEvents = computed(() => sortEvents(rows.value, catalog.eventSort))
+const listRows = computed(() => props.resource === 'events'
+  ? orderedEvents.value.slice(0, eventLimit.value) : rows.value)
 const route = useRoute()
 const notice = ref()
 const page = ref()
@@ -130,7 +129,7 @@ async function remove(id) {
       </select>
     </label>
     <EventSortControls v-if="resource === 'events' && id === undefined && state.kind === 'list'" />
-    <p v-if="state.refreshing && (id !== undefined || resource === 'events')" role="status">Refreshing {{ resource }}…</p>
+    <p v-if="state.refreshing && id !== undefined" role="status">Refreshing {{ resource }}…</p>
     <ReadState v-if="state.kind === 'loading'" kind="loading" message="Loading…"
       :variant="id === undefined ? 'grid' : 'detail'" />
     <ReadState v-else-if="state.kind === 'missing'" kind="empty" message="Record not found." />
@@ -147,7 +146,15 @@ async function remove(id) {
           <TicketCard v-else :ticket="row" />
         </li>
       </ul>
-      <div v-if="resource !== 'events' && (state.rows.length || state.refreshing || state.refreshFailed)" class="pagination">
+      <div v-if="resource === 'events'" class="pagination">
+        <p role="status">
+          Showing {{ listRows.length }} of {{ state.rows.length }} events.
+          <span v-if="state.refreshing">Refreshing events…</span>
+          <span v-else-if="listRows.length === state.rows.length">End of list.</span>
+        </p>
+        <button v-if="canReveal" ref="sentinel" type="button" class="button" @click="loadMore">Load More</button>
+      </div>
+      <div v-else-if="state.rows.length || state.refreshing || state.refreshFailed" class="pagination">
         <p role="status">
           {{ state.rows.length }} {{ state.rows.length === 1 ? resource.slice(0, -1) : resource }} loaded.
           <span v-if="state.refreshing">Refreshing {{ resource }}…</span>

@@ -304,11 +304,15 @@ Append the same [generator options](#seed-sample-records) to both commands. The 
 
 Sign in and open **Dashboard** to see counts for artists, events, concerts, festivals, ticket entries, upcoming events and past events. Today counts as upcoming in your browser's local calendar. The dashboard links to the five nearest upcoming events and to all three catalogs. If a catalog request fails, use its **Retry** button.
 
-On **Events**, sign in as a User or Administrator and choose a field and direction under **Sort events**. Date starts at **Earliest first**. Choose **Latest first** to reverse it. Name and Venue offer A to Z or Z to A. Type offers Concerts first or Festivals first.
+On **Events**, both roles start with **Newest first** and no criteria. This order uses creation time, with missing or invalid timestamps last. Ascending document ID breaks ties in every Events order. The summary shows the active order even when **Sort events** is collapsed.
+
+The browser reads all events, sorts them and shows the first 20. Scroll near the bottom or use **Load More** to reveal 20 more at a time. Sorting and revealing cards make no extra requests. Initial reads, refresh reads and browser memory still grow with the full dataset. Live updates preserve your order and visible range where possible, shortening the list when needed.
+
+Choose **Add criterion** to start with Date and **Earliest first**. Choose **Latest first** to reverse it. Name and Venue offer A to Z or Z to A using case-insensitive, accent-sensitive English comparisons. Type offers Concerts first or Festivals first.
 
 Use **Add criterion** to break ties. For example, choose Type (Concerts first), then Date (Earliest first), then Name (A to Z). Concerts appear first, each type is ordered by date, and events sharing a type and date are ordered by name.
 
-Use **Move up** and **Move down** to change priority. Each field can appear once, so you can use up to four rows. **Remove** drops one row and **Reset sorting** restores the single earliest-first row. Changes apply immediately. Your choices survive navigation and catalog edits in the current session. Reloading or changing accounts restores the default. Dashboard keeps its own chronological order.
+Use **Move up** and **Move down** to change priority. Each field can appear once, so you can use up to four rows. Removing the last row returns focus to **Add criterion**. Both final removal and **Reset sorting** restore **Newest first**. Each change or reset returns to the first 20 results. Your choices survive navigation and catalog edits in the current session. Reopening Events starts at the first group. Reloading or changing accounts restores the default. Dashboard keeps its own chronological order.
 
 ## Technology Stack
 

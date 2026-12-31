@@ -87,7 +87,7 @@ test('sorting rejects invalid updates and keeps a detached preference until rese
   candidate[0].direction = 'asc'
   candidate.pop()
   for (const invalid of [
-    null, [], [saved[0], saved[0]], [{ field: 'price', direction: 'asc' }],
+    null, [saved[0], saved[0]], [{ field: 'price', direction: 'asc' }],
     [{ field: 'type', direction: 'sideways' }], [...saved, ...saved, ...saved],
   ]) {
     catalog.setEventSort(invalid)
@@ -96,11 +96,18 @@ test('sorting rejects invalid updates and keeps a detached preference until rese
   catalog.invalidate()
   expect(catalog.eventSort).toBe(saved)
   expect(saved[0].direction).toBe('desc')
-  catalog.resetEventSort()
-  expect(catalog.eventSort).toBe(defaultEventSortCriteria)
+  catalog.setEventSort([])
+  expect(catalog.eventSort).toEqual(defaultEventSortCriteria)
+  for (let i = 0; i < 2; i++) {
+    const previous = catalog.eventSort
+    catalog.resetEventSort()
+    expect(catalog.eventSort).toEqual([])
+    expect(catalog.eventSort).not.toBe(previous)
+    expect(Object.isFrozen(catalog.eventSort)).toBe(true)
+  }
   catalog.setEventSort(saved)
   auth.generation++
-  expect(catalog.eventSort).toBe(defaultEventSortCriteria)
+  expect(catalog.eventSort).toEqual(defaultEventSortCriteria)
 })
 
 test('independent readers refetch after a write and reject pre-write replies', async () => {

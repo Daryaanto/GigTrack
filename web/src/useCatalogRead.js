@@ -1,4 +1,4 @@
-import { ref, shallowRef, watchPostEffect } from 'vue'
+import { computed, ref, shallowRef, watch, watchPostEffect } from 'vue'
 import { watchRead } from './useRead.js'
 import { useCatalogStore } from './stores/catalog.js'
 
@@ -30,6 +30,16 @@ export function useCatalogRead(props) {
   const state = shallowRef({ kind: 'loading' })
   const sentinel = ref(null)
   const retry = ref(0)
+  const eventLimit = ref(20)
+  const eventList = () => props.resource === 'events' && props.id === undefined
+  const criteria = () => eventList() ? catalog.eventSort : undefined
+  const canReveal = computed(() => eventList() && !state.value.refreshing &&
+    state.value.kind === 'list' && eventLimit.value < state.value.rows.length)
+  watch(criteria, (current, previous) => {
+    if (!current || !previous) return
+    eventLimit.value = 20
+    document.scrollingElement?.scrollTo?.(0, 0)
+  })
   let next
   let retryRange
 
@@ -42,6 +52,7 @@ export function useCatalogRead(props) {
   watchRead(props, retry,
     ({ resource, id, order, refresh, signal, read, stale }) => {
       const paged = order !== undefined
+      if (!refresh) eventLimit.value = 20
       const dependency = resource === 'tickets' ? 'events' : undefined
       let ids = new Set()
       let cursors = new Set()
@@ -82,6 +93,9 @@ export function useCatalogRead(props) {
 
       function publish(result, previous, cursor) {
         if (!paged || result.kind === 'missing' || result.kind === 'session') {
+          if (eventList() && result.kind === 'list') {
+            eventLimit.value = Math.max(20, Math.min(eventLimit.value, result.rows.length))
+          }
           state.value = result
           return
         }
@@ -101,7 +115,9 @@ export function useCatalogRead(props) {
       }
 
       next = () => {
-        if (state.value.nextCursor) void request(state.value.nextCursor)
+        if (stale()) return
+        if (canReveal.value) eventLimit.value = Math.min(eventLimit.value + 20, state.value.rows.length)
+        else if (state.value.nextCursor) request(state.value.nextCursor)
       }
       if (retain && paged) {
         retryRange = () => { if (state.value.refreshFailed) replaceRange() }
@@ -115,17 +131,24 @@ export function useCatalogRead(props) {
 
   watchPostEffect(cleanup => {
     const current = state.value
-    if (!sentinel.value || !current.nextCursor || current.loadingMore || current.failed ||
+    if (!sentinel.value || (!current.nextCursor && !canReveal.value) || current.loadingMore || current.failed ||
         current.manual || typeof IntersectionObserver !== 'function') return
+    const order = criteria()
+    const limit = eventLimit.value
+    let active = true
     const observer = new IntersectionObserver(entries => {
-      if (state.value === current && entries.some(entry => entry.isIntersecting)) next?.()
+      if (active && state.value === current && criteria() === order && eventLimit.value === limit &&
+          entries.some(entry => entry.isIntersecting)) next?.()
     }, { rootMargin: '0px 0px 200px 0px' })
     observer.observe(sentinel.value)
-    cleanup(() => observer.disconnect())
+    cleanup(() => {
+      active = false
+      observer.disconnect()
+    })
   })
 
   return {
-    state, sentinel, loadMore: () => next?.(), retry: () => { retry.value++ },
+    state, sentinel, eventLimit, canReveal, loadMore: () => next?.(), retry: () => { retry.value++ },
     retryRefresh: () => retryRange?.(),
   }
 }

@@ -38,7 +38,8 @@ export const useCatalogStore = defineStore('catalog', () => {
   }
 
   function resetEventSort() {
-    sortCriteria.value = defaultEventSortCriteria
+    // A repeated reset also returns the visible range to the first group.
+    sortCriteria.value = Object.freeze([])
   }
 
   function invalidate(resource) {

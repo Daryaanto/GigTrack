@@ -5,9 +5,7 @@ export const eventSortFields = {
   venue: { label: 'Venue', directions: { asc: 'A to Z', desc: 'Z to A' } },
 }
 const fields = new Set(Object.keys(eventSortFields))
-export const defaultEventSortCriteria = Object.freeze([
-  Object.freeze({ field: 'date', direction: 'asc' }),
-])
+export const defaultEventSortCriteria = Object.freeze([])
 
 const collator = new Intl.Collator('en', { sensitivity: 'accent' })
 const typeOrder = { concert: 0, festival: 1 }
@@ -17,7 +15,7 @@ function compare(a, b) {
 }
 
 export function validEventSort(criteria) {
-  if (!Array.isArray(criteria) || criteria.length < 1 || criteria.length > fields.size) {
+  if (!Array.isArray(criteria) || criteria.length > fields.size) {
     return false
   }
 
@@ -39,8 +37,20 @@ function compareField(field, left, right) {
   return collator.compare(left[field], right[field])
 }
 
+function creationKey(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{9}Z$/.test(value) ||
+      value.startsWith('0000')) return ''
+  const second = value.slice(0, 19)
+  const date = new Date(second + 'Z')
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(second) ? value : ''
+}
+
 export function sortEvents(rows, criteria) {
   const order = validEventSort(criteria) ? criteria : defaultEventSortCriteria
+  if (!order.length) {
+    const keys = new Map(rows.map(row => [row, creationKey(row.createdAt)]))
+    return [...rows].sort((a, b) => compare(keys.get(b), keys.get(a)) || compare(a.id, b.id))
+  }
   return [...rows].sort((a, b) => {
     for (const { field, direction } of order) {
       const result = compareField(field, a, b)

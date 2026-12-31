@@ -4,7 +4,7 @@ artifact: pr
 branch: catalog-sorting-scroll
 base: main
 updated_commit: none
-pr: not created
+pr: https://github.com/Daryaanto/GigTrack/pull/19
 ---
 
 # feat(catalog-sorting-scroll): sort catalogs newest first and preserve scroll depth on live updates

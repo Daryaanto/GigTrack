@@ -257,11 +257,11 @@ Stop manual services first. Use a disposable checkout with both packages install
 - `read-api` checks protected HTTP reads. `read-ui` mounts Vue against Express and both emulators, checks regular-user access, then creates, edits and deletes linked records as an administrator. It checks that invalid input sends no write, replaces a missing artist after a server rejection and verifies persistence, blocked parent deletions and all nine success notices. Seed browsing runs the mounted read checks separately.
 - `seed full`, `seed recovery` and `seed browse` cover duplicate prevention, conflicts, interrupted writes and relationships.
 - `auth` checks token verification, spoofed roles, grants, revocation and token renewal.
-- `firestore-rules` checks 40 denials across anonymous, simulated signed-in, real regular and real admin clients at two path depths. The Admin smoke check reads a missing document independently of client rules.
+- `firestore-rules` checks catalog access restrictions and authenticated reads of the versions document. The Admin smoke check reads a missing document independently of client rules.
 
 - `pagination` traverses all six orders over 45 records per resource, including ties, empty and exact pages, changing limits and deleted anchors.
 
-Use the [complete test commands](work/done/infinite-scroll/pr.md#how-to-test) for the emulator suites, including transaction races, HTTP permissions, pagination and the separate offline seed check. Cloud seed tests use doubles only. See the [Task 12 test report](work/done/infinite-scroll/test-report.md) for browser checks and installation notes.
+Use the [complete test commands](work/done/infinite-scroll/pr.md#how-to-test) for the emulator suites, including transaction races, HTTP permissions, pagination and the separate offline seed check. Cloud seed tests use doubles only. See the [catalog test report](work/done/catalog-sorting-scroll/test-report.md#exploratory-checks) for two-session Chromium checks, keyboard fallback and the intermittent transaction failure.
 
 ## Cloud configuration
 

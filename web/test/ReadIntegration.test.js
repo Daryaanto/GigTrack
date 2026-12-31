@@ -188,8 +188,12 @@ test.runIf(process.env.GIGTRACK_READ_INTEGRATION === '1')(
         expect(allText('main ul a')).toEqual(byDate.map(row => row.name))
       }
       if (process.env.GIGTRACK_CRUD_INTEGRATION === '1') {
-        expect(allText('main ul a')).toEqual(['Solo', 'Open Air'])
+        expect(host.querySelector('.sort-panel .configuration').textContent).toBe('Newest first')
+        expect(allText('main ul a')).toEqual([...events].sort((a, b) => a.id < b.id ? -1 : 1).map(row => row.name))
         expect(host.querySelector('main a[href$="/new"]')).toBeNull()
+        host.querySelector('.sort-panel .footer button').click()
+        await nextTick()
+        expect(allText('main ul a')).toEqual(['Solo', 'Open Air'])
         const select = host.querySelector('#event-sort-direction-0')
         select.value = 'desc'
         select.dispatchEvent(new Event('change'))
@@ -478,6 +482,7 @@ async function linkedCrud(host, router, auth, created, writes, dashboard, second
     const result = await apiGet(auth, resource, { id })
     expect(result.kind).toBe('success')
     expect(result.data).toMatchObject({ id, ...fields })
+    expect(result.data.createdAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{9}Z$/)
     return id
   }
 

@@ -28,6 +28,7 @@
 - [x] Task 12 — Infinite Scroll & Pagination for Artists and Tickets (`infinite-scroll`, +5) ([PR #16](https://github.com/Daryaanto/GigTrack/pull/16))
 - [x] Task 13 — Real-Time Updates (`realtime-updates`, +5) ([PR #17](https://github.com/Daryaanto/GigTrack/pull/17))
 - [x] Task 14 — UI/UX Design & Polish (`ui-ux-polish`, Electric Night) ([PR #18](https://github.com/Daryaanto/GigTrack/pull/18))
+- [x] Follow-up — Catalog sorting, infinite scroll and live update ordering (`catalog-sorting-scroll`) ([PR #19](https://github.com/Daryaanto/GigTrack/pull/19))
 - [ ] Task 15 — Firebase Storage (optional, +5)
 - [ ] Task 16 — Assignment Compliance Audit
 - [ ] Task 17 — Complete Deployment (+10)

@@ -2,9 +2,11 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import test from 'node:test'
+import { Timestamp } from 'firebase-admin/firestore'
 import { fileURLToPath } from 'node:url'
 import { promisify, stripVTControlCharacters } from 'node:util'
 import app from '../src/app.js'
+import { formatCreatedAt } from '../src/record-values.js'
 import { requireEmulator } from '../src/firestore.js'
 import { firebaseSettings } from '../src/firebase-admin.js'
 import { readerHeaders } from './auth-fixtures.js'
@@ -59,7 +61,9 @@ function compare(docs, rows) {
   for (const name of names) {
     for (const { id, ...fields } of rows[name]) {
       const path = name + '/' + id
-      assert.deepEqual(docs.get(path)?.data, fields, path)
+      const { createdAt, ...stored } = docs.get(path).data
+      assert.ok(createdAt instanceof Timestamp, path)
+      assert.deepEqual(stored, fields, path)
       total++
     }
   }
@@ -80,6 +84,12 @@ async function full(db) {
   verify(cli(), [], zero, [])
   assert.deepEqual(await snapshot(db), original)
 
+  const migrated = db.doc(original.keys().next().value)
+  await migrated.update({ createdAt: (await migrated.get()).createTime })
+  const afterMigration = await snapshot(db)
+  verify(cli(), [], zero, [])
+  assert.deepEqual(await snapshot(db), afterMigration)
+
   await db.doc('artists/sentinel').create({ name: 'Preserve this record' })
   const before = await snapshot(db)
   const alternate = ['--reference-date', '2026-12-25']
@@ -93,7 +103,7 @@ async function full(db) {
 
   const { id, ...data } = generateData(parseOptions(example)).tickets.at(-1)
   const path = 'tickets/' + id
-  await db.doc(path).create({ ...data, extra: 'privateMarker' })
+  await db.doc(path).create({ ...data, createdAt: Timestamp.now(), extra: 'privateMarker' })
   const preserved = await snapshot(db)
   const conflict = cli(example, false)
   assert.equal(conflict.status, 'failure')
@@ -178,7 +188,11 @@ async function browse(db) {
   verify(cli(example), example, { artists: 4, events: 8, tickets: 16 },
     [['artists', 4], ['events', 8], ['tickets', 16]])
   const rows = generateData(parseOptions(example))
-  compare(await snapshot(db), rows)
+  const stored = await snapshot(db)
+  compare(stored, rows)
+  for (const name of names) {
+    for (const row of rows[name]) row.createdAt = formatCreatedAt(stored.get(name + '/' + row.id).data.createdAt)
+  }
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   try {

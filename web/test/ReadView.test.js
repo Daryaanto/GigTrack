@@ -184,7 +184,9 @@ test.each(['artists', 'tickets'])('manual %s loading ignores stale pages after w
   expect(calls[2].url).toBe(calls[0].url)
   calls[1].resolve(pageResponse([row]))
   await settle()
-  expect(main.querySelectorAll('li')).toHaveLength(0)
+  expect(main.querySelectorAll('li')).toHaveLength(1)
+  expect(main.textContent).toContain('Refreshing ' + resource)
+  expect(main.querySelector('.pagination button')).toBeNull()
   calls[2].resolve(pageResponse([row], 'old'))
   await settle()
   main.querySelector('.pagination button').click()
@@ -308,6 +310,10 @@ async function selectSort(main, control, index, value) {
 
 async function chooseOrder(main, key) {
   const [field, direction] = key.split('-')
+  if (!main.querySelector('#event-sort-field-0')) {
+    main.querySelector('.sort-panel .footer button').click()
+    await nextTick()
+  }
   await selectSort(main, 'field', 0, field)
   await selectSort(main, 'direction', 0, direction)
 }
@@ -337,9 +343,12 @@ test('T4 event posters retain full metadata and stable artwork through sorting',
 })
 
 test.each([false, true])('T6 accessible event ordering without extra requests, admin=%s', async admin => {
-  const { calls, main, router } = await mount('/events', admin)
+  const { calls, main, router, button } = await mount('/events', admin)
   expect(main.querySelector('select')).toBeNull()
   calls[0].resolve(response(eventRows))
+  await settle()
+  expect(main.querySelector('.configuration').textContent).toBe('Newest first')
+  button('Add criterion').click()
   await settle()
   const select = main.querySelector('#event-sort-field-0')
   expect(select.getAttribute('aria-label')).toBe('Field for criterion 1')
@@ -371,7 +380,8 @@ test.each([false, true])('T6 accessible event ordering without extra requests, a
     expect(links()).toEqual([first, second])
   }
   expect(calls.map(call => call.url)).toEqual(['/api/events'])
-  expect(main.querySelector('.pagination')).toBeNull()
+  expect(main.querySelector('.pagination').textContent).toContain('Showing 2 of 2 events.')
+  expect(button('Load More')).toBeUndefined()
   await chooseOrder(main, 'date-desc')
   main.querySelector('li a').click()
   await settle()
@@ -388,7 +398,7 @@ test.each([false, true])('T6 accessible event ordering without extra requests, a
   expect(links()).toEqual([second, first])
 })
 
-test('T6 empty Events supports sorting while other lists have no selector', async () => {
+test('T6 empty Events supports sorting and paged lists have independent controls', async () => {
   const { calls, main, router } = await mount('/events')
   calls[0].resolve(response([]))
   await settle()
@@ -399,10 +409,99 @@ test('T6 empty Events supports sorting while other lists have no selector', asyn
     await settle()
     calls.at(-1).resolve(response([row]))
     await settle()
-    expect(main.querySelector('select')).toBeNull()
+    expect(main.querySelector('.page-order select').value).toBe('newest')
+    expect(main.querySelector('[data-sort-control]')).toBeNull()
     expect(main.querySelectorAll('li')).toHaveLength(1)
   }
 })
+
+test.each([['artists', artist, 'name'], ['tickets', ticket, 'price']])(
+  'T5 %s changes order at depth, cancels obsolete loads and preserves focus and navigation choices',
+  async (resource, row, field) => {
+    const scrollTo = vi.fn()
+    const original = Object.getOwnPropertyDescriptor(document, 'scrollingElement')
+    Object.defineProperty(document, 'scrollingElement', { configurable: true, value: { scrollTo } })
+    onTestFinished(() => {
+      if (original) Object.defineProperty(document, 'scrollingElement', original)
+      else delete document.scrollingElement
+    })
+    const observers = []
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(notify) { observers.push(() => notify([{ isIntersecting: true }])) }
+      observe() {}
+      disconnect() {}
+    })
+    const { calls, main, router, catalog } = await mount('/' + resource, false, true)
+    const select = main.querySelector('.page-order select')
+    expect(select.labels[0].textContent).toContain('Sort ' + resource)
+    expect(select.tabIndex).toBe(0)
+    expect([...select.options].map(option => option.text)).toEqual(resource === 'artists'
+      ? ['Newest first', 'Name: A–Z', 'Name: Z–A']
+      : ['Newest first', 'Price: Low to High', 'Price: High to Low'])
+    expect([...select.options].map(option => option.value)).toEqual(['newest', field + '-asc', field + '-desc'])
+    const choose = order => {
+      select.value = order
+      select.dispatchEvent(new Event('change'))
+    }
+    const rows = start => Array.from({ length: 20 }, (_, i) => ({ ...row, id: String(start + i) }))
+    const base = '/api/' + resource + '?page=1&limit=20'
+    calls[0].resolve(pageResponse(rows(0), 'first'))
+    await settle()
+    observers[0]()
+    await settle()
+    calls[1].resolve(pageResponse(rows(20), 'second'))
+    await settle()
+    expect(main.querySelectorAll('li')).toHaveLength(40)
+    observers[1]()
+    await settle()
+    scrollTo.mockClear()
+    select.focus()
+    choose(field + '-asc')
+    observers[1]()
+    await settle()
+    expect(calls[2].signal.aborted).toBe(true)
+    expect(calls[3].url).toBe(base + '&sort=' + field + '-asc')
+    expect(document.activeElement).toBe(select)
+    expect(main.querySelectorAll('li')).toHaveLength(0)
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
+    choose(field + '-desc')
+    await settle()
+    expect(calls[3].signal.aborted).toBe(true)
+    const desc = base + '&sort=' + field + '-desc'
+    expect(calls[4].url).toBe(desc)
+    calls[4].resolve(pageResponse(rows(0), 'first'))
+    await settle()
+    calls[2].resolve(pageResponse(rows(40)))
+    calls[3].resolve(pageResponse([]))
+    observers[1]()
+    await settle()
+    expect(main.querySelectorAll('li')).toHaveLength(20)
+    expect(calls).toHaveLength(5)
+    main.querySelector('.pagination button').click()
+    await settle()
+    expect(calls[5].url).toBe(desc + '&cursor=first')
+    await router.push('/' + resource + '/0')
+    await settle()
+    expect(calls[5].signal.aborted).toBe(true)
+    expect(main.querySelector('.page-order')).toBeNull()
+    expect(calls[6].url).toBe('/api/' + resource + '/0')
+    await router.push('/' + resource)
+    await settle()
+    expect(calls[7].url).toBe(desc)
+    calls[7].resolve(pageResponse([]))
+    await settle()
+    expect(main.textContent).toContain('No ' + resource + ' yet.')
+    expect(main.querySelector('.page-order select').value).toBe(field + '-desc')
+    catalog.setPageOrder(resource, 'newest')
+    await settle()
+    expect(calls[8].url).toBe(base)
+    await changeIdentity(null)
+    await settle()
+    calls[8].resolve(pageResponse(rows(0)))
+    await settle()
+    expect(calls[8].signal.aborted).toBe(true)
+    expect(main.querySelector('.catalog-grid')).toBeNull()
+  })
 
 test('T6 revision and role loss retain order, stale replies and session changes cannot restore it', async () => {
   const { calls, catalog, main } = await mount('/events', true)
@@ -424,17 +523,17 @@ test('T6 revision and role loss retain order, stale replies and session changes 
   stale.resolve(response([]))
   await settle()
   expect(main.querySelectorAll('li')).toHaveLength(2)
-  expect(useCatalogStore(createPinia()).eventSort).toEqual([{ field: 'date', direction: 'asc' }])
+  expect(useCatalogStore(createPinia()).eventSort).toEqual([])
   await changeIdentity({ uid: 'next', email: 'next@example.test' })
   await settle()
   calls.at(-1).resolve(response(eventRows))
   await settle()
-  expect(main.querySelector('#event-sort-field-0').value).toBe('date')
-  expect(main.querySelector('#event-sort-direction-0').value).toBe('asc')
+  expect(main.querySelector('#event-sort-field-0')).toBeNull()
+  expect(main.querySelector('.configuration').textContent).toBe('Newest first')
   await chooseOrder(main, 'venue-desc')
   await changeIdentity(null)
   await settle()
-  expect(catalog.eventSort).toEqual([{ field: 'date', direction: 'asc' }])
+  expect(catalog.eventSort).toEqual([])
   expect(main.querySelector('select')).toBeNull()
 })
 
@@ -446,7 +545,7 @@ test('G2 collapsed sorting still shows applied priorities without rereading even
   const summary = panel.querySelector('summary')
   const configuration = () => summary.querySelector('.configuration').textContent
   expect(panel.open).toBe(true)
-  expect(configuration()).toBe('Date · Earliest first')
+  expect(configuration()).toBe('Newest first')
   await chooseOrder(main, 'venue-desc')
   button('Add criterion').click()
   await settle()
@@ -463,7 +562,8 @@ test('G2 collapsed sorting still shows applied priorities without rereading even
   expect(panel.open).toBe(true)
   button('Reset sorting').click()
   await settle()
-  expect(configuration()).toBe('Date · Earliest first')
+  summary.click()
+  expect(configuration()).toBe('Newest first')
   expect(calls.map(call => call.url)).toEqual(['/api/events'])
 })
 
@@ -487,9 +587,15 @@ test('advanced controls apply independent priorities, limit fields, manage focus
   }
   calls[0].resolve(response(rows))
   await settle()
+  expect(order()).toEqual(['a', 'b', 'c', 'd', 'e'])
+  expect(fields()).toEqual([])
+  await activate(button('Add criterion'))
   expect(order()).toEqual(['e', 'a', 'b', 'c', 'd'])
-  expect(action('Remove criterion 1').disabled).toBe(true)
+  expect(action('Remove criterion 1').disabled).toBe(false)
   expect(action('Move up criterion 1').disabled).toBe(true)
+  await activate(action('Remove criterion 1'))
+  expect(fields()).toEqual([])
+  expect(document.activeElement).toBe(button('Add criterion'))
   await chooseOrder(main, 'type-asc')
   await activate(button('Add criterion'))
   expect(document.activeElement).toBe(field(1))
@@ -540,9 +646,249 @@ test('advanced controls apply independent priorities, limit fields, manage focus
   await settle()
   expect(order()).toEqual(['d', 'c', 'a', 'b', 'e'])
   await activate(button('Reset sorting'))
-  expect(fields()).toEqual(['date'])
-  expect(order()).toEqual(['d', 'e', 'a', 'b', 'c'])
+  expect(fields()).toEqual([])
+  expect(order()).toEqual(['a', 'b', 'c', 'd', 'e'])
   expect(document.activeElement).toBe(button('Reset sorting'))
+})
+
+function eventBatch(size) {
+  return Array.from({ length: size }, (_, i) => ({
+    ...earlier, id: String(i), name: 'Show ' + String(i).padStart(2, '0'),
+    createdAt: '2028-01-01T00:00:00.' + String(i).padStart(9, '0') + 'Z',
+  }))
+}
+
+test.each([0, 20, 40, 45])('T7 %i events sort before slicing and reveal locally by keyboard button', async size => {
+  vi.stubGlobal('IntersectionObserver', undefined)
+  const { main, calls, button } = await mount('/events')
+  const rows = eventBatch(size)
+  calls[0].resolve(response(rows))
+  await settle()
+  const names = () => [...main.querySelectorAll('li h2 a')].map(link => link.textContent)
+  const expected = rows.map(row => row.name).reverse()
+  expect(names()).toEqual(expected.slice(0, 20))
+  for (let count = 20; count < size; count += 20) {
+    const reveal = button('Load More')
+    reveal.focus()
+    expect(document.activeElement).toBe(reveal)
+    reveal.click()
+    await nextTick()
+    expect(names()).toEqual(expected.slice(0, count + 20))
+    expect(main.querySelector('.continuation')).toBeNull()
+  }
+  expect(main.querySelector('.pagination').textContent).toContain('Showing ' + size + ' of ' + size)
+  expect(main.textContent).toContain('End of list.')
+  expect(button('Load More')).toBeUndefined()
+  await chooseOrder(main, 'name-asc')
+  expect(names()).toEqual(rows.slice(0, 20).map(row => row.name))
+  expect(calls.map(call => call.url)).toEqual(['/api/events'])
+})
+
+test('T7 stale observers, live replacement, shrinkage and repeated resets preserve local boundaries', async () => {
+  const observers = []
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(notify) {
+      this.enter = () => notify([{ isIntersecting: true }])
+      observers.push(this)
+    }
+    observe() {}
+    disconnect = vi.fn()
+  })
+  const { main, calls, button, catalog, router } = await mount('/events')
+  const scrollTo = vi.fn()
+  const original = Object.getOwnPropertyDescriptor(document, 'scrollingElement')
+  Object.defineProperty(document, 'scrollingElement', { configurable: true, value: { scrollTo } })
+  onTestFinished(() => {
+    if (original) Object.defineProperty(document, 'scrollingElement', original)
+    else delete document.scrollingElement
+  })
+  const count = () => main.querySelectorAll('li').length
+  calls[0].resolve(response(eventBatch(45)))
+  await settle()
+  observers[0].enter()
+  observers[0].enter()
+  await settle()
+  expect(count()).toBe(40)
+  expect(observers[0].disconnect).toHaveBeenCalledOnce()
+  catalog.invalidate('events')
+  await settle()
+  observers[1].enter()
+  expect(main.querySelector('.pagination').textContent).toContain('Refreshing events')
+  expect(count()).toBe(40)
+  calls[1].resolve(response(eventBatch(46)))
+  await settle()
+  expect(count()).toBe(40)
+  expect(main.querySelector('li h2 a').textContent).toBe('Show 45')
+  expect(scrollTo).not.toHaveBeenCalled()
+  const obsolete = observers.at(-1)
+  catalog.setEventSort([{ field: 'name', direction: 'asc' }])
+  obsolete.enter()
+  await settle()
+  expect(count()).toBe(20)
+  expect(main.querySelector('li h2 a').textContent).toBe('Show 00')
+  expect(scrollTo).toHaveBeenCalledWith(0, 0)
+  for (let i = 0; i < 2; i++) {
+    observers.at(-1).enter()
+    await settle()
+    expect(count()).toBe(40)
+    button('Reset sorting').click()
+    await settle()
+    expect(count()).toBe(20)
+    expect(main.querySelector('li h2 a').textContent).toBe('Show 45')
+  }
+  expect(scrollTo).toHaveBeenCalledTimes(3)
+  expect(calls).toHaveLength(2)
+  observers.at(-1).enter()
+  await settle()
+  for (const size of [7, 45]) {
+    catalog.invalidate('events')
+    await settle()
+    calls.at(-1).resolve(response(eventBatch(size)))
+    await settle()
+    expect(count()).toBe(Math.min(20, size))
+  }
+  expect(scrollTo).toHaveBeenCalledTimes(3)
+  observers.at(-1).enter()
+  await settle()
+  const last = observers.at(-1)
+  await router.push('/about')
+  await settle()
+  expect(last.disconnect).toHaveBeenCalledOnce()
+  await router.push('/events')
+  await settle()
+  calls.at(-1).resolve(response(eventBatch(45)))
+  await settle()
+  last.enter()
+  await settle()
+  expect(count()).toBe(20)
+  expect(calls).toHaveLength(5)
+})
+
+const artistPage = (start, cursor, size = 20) => pageResponse(Array.from({ length: size }, (_, i) =>
+  ({ id: String(start + i), name: 'Artist ' + (start + i) })), cursor)
+
+async function twoArtistPages() {
+  const view = await mount('/artists', false, true)
+  view.calls[0].resolve(artistPage(0, 'old'))
+  await settle()
+  view.button('Load More').click()
+  await settle()
+  view.calls[1].resolve(artistPage(20, 'tail'))
+  await settle()
+  expect(view.main.querySelectorAll('li')).toHaveLength(40)
+  return view
+}
+
+test('T6 two failed second pages retain 40 mounted cards until full manual recovery and fresh append', async () => {
+  const callbacks = []
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(notify) { callbacks.push(() => notify([{ isIntersecting: true }])) }
+    observe() {}
+    disconnect() {}
+  })
+  const { main, calls, catalog, button } = await twoArtistPages()
+  const scrollTo = vi.fn()
+  const original = Object.getOwnPropertyDescriptor(document, 'scrollingElement')
+  Object.defineProperty(document, 'scrollingElement', { configurable: true, value: { scrollTo } })
+  onTestFinished(() => {
+    if (original) Object.defineProperty(document, 'scrollingElement', original)
+    else delete document.scrollingElement
+  })
+  const cards = [...main.querySelectorAll('li')]
+  const retained = () => {
+    expect(main.querySelectorAll('li')).toHaveLength(40)
+    expect(cards.every(card => card.isConnected)).toBe(true)
+    expect(button('Load More')).toBeUndefined()
+    expect(main.textContent).not.toContain('End of list.')
+  }
+  vi.useFakeTimers()
+  const advance = vi.advanceTimersByTimeAsync
+  catalog.invalidate('artists')
+  await advance(0)
+  for (const index of [2, 4]) {
+    expect(calls[index].url).toBe(calls[0].url)
+    calls[index].resolve(artistPage(index, 'retry' + index))
+    await advance(0)
+    retained()
+    callbacks[1]()
+    expect(calls[index + 1].url).toContain('&cursor=retry' + index)
+    calls[index + 1].reject(new Error('offline'))
+    await advance(999)
+    expect(calls).toHaveLength(index + 2)
+    await advance(1)
+  }
+  await advance(3000)
+  retained()
+  expect(main.querySelector('[role=alert]').textContent).toContain('out of date')
+  expect(calls).toHaveLength(6)
+  button('Retry refresh').click()
+  await advance(0)
+  expect(calls[6].url).toBe(calls[0].url)
+  calls[6].resolve(artistPage(1, 'start'))
+  await advance(0)
+  retained()
+  expect(calls[7].url).toContain('&cursor=start')
+  calls[7].resolve(artistPage(21, 'fresh'))
+  await advance(0)
+  expect(main.querySelector('li')).toBe(cards[1])
+  expect(main.querySelectorAll('li')).toHaveLength(40)
+  expect(main.querySelector('[role=alert]')).toBeNull()
+  callbacks[1]()
+  callbacks[2]()
+  await advance(0)
+  expect(calls).toHaveLength(9)
+  expect(calls[8].url).toContain('&cursor=fresh')
+  calls[8].resolve(artistPage(40, null, 6))
+  await advance(0)
+  expect(main.querySelectorAll('li')).toHaveLength(45)
+  expect(main.textContent).toContain('End of list.')
+  expect(scrollTo).not.toHaveBeenCalled()
+})
+
+test.each(['duplicate', 'cursor'])('T6 rejects a repeated %s during refresh and clamps on early end', async cause => {
+  const { calls, main, catalog } = await twoArtistPages()
+  vi.useFakeTimers()
+  catalog.invalidate('artists')
+  await vi.advanceTimersByTimeAsync(0)
+  calls[2].resolve(artistPage(5, 'middle'))
+  await vi.advanceTimersByTimeAsync(0)
+  calls[3].resolve(cause === 'duplicate' ? artistPage(24, 'next') : artistPage(25, 'middle'))
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(main.querySelectorAll('li')).toHaveLength(40)
+  expect(calls[4].url).toBe(calls[0].url)
+  calls[4].resolve(artistPage(5, null, 7))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(calls).toHaveLength(5)
+  expect(main.querySelectorAll('li')).toHaveLength(7)
+  expect(main.textContent).toContain('End of list.')
+})
+
+test.each(['sort', 'session', 'logout', 'navigation'])('T6 %s clears retained rows during replacement', async cause => {
+  const { main, calls, router, catalog } = await twoArtistPages()
+  catalog.invalidate('artists')
+  await settle()
+  calls[2].resolve(artistPage(1, 'middle'))
+  await settle()
+  if (cause === 'sort') {
+    catalog.invalidate('artists')
+    catalog.setPageOrder('artists', 'name-asc')
+  } else if (cause === 'logout') await changeIdentity(null)
+  else if (cause === 'navigation') await router.push('/about')
+  else calls[3].resolve(response({}, 401))
+  await settle()
+  if (cause !== 'session') {
+    expect(calls[3].signal.aborted).toBe(true)
+    calls[3].resolve(artistPage(21, 'stale'))
+    await settle()
+  } else expect(main.textContent).toContain('verify your session')
+  expect(main.querySelector('.catalog-grid')).toBeNull()
+  if (cause === 'sort') {
+    expect(calls[4].url).toBe('/api/artists?page=1&limit=20&sort=name-asc')
+    calls[4].resolve(artistPage(50, 'a'))
+    await settle()
+    expect(main.querySelectorAll('li')).toHaveLength(20)
+    expect(calls).toHaveLength(5)
+  }
 })
 
 test('T4 detail refresh retries once, allows manual recovery and settles a remote deletion', async () => {

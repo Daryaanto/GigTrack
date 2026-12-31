@@ -72,17 +72,35 @@ test.each([
   expect(tied.map(row => row.id)).toEqual(['a', 'b', 'Z', 'c', 'd', 'e'])
 })
 
+test('T7 newest compares full precision, breaks ties by ID and places unavailable times last', () => {
+  const recent = '2028-02-29T23:59:59.000000002Z'
+  const input = [
+    { id: 'm', createdAt: null },
+    { id: 'z', createdAt: recent },
+    { id: 'a', createdAt: '2028-02-29T23:59:59.000000001Z' },
+    { id: 'Z', createdAt: recent },
+    { id: 'd', createdAt: '2099-02-29T23:59:59.000000000Z' },
+    { id: 'f', createdAt: '9999-12-31T23:59:59Z' },
+    { id: 'h', createdAt: '2028-02-29T24:00:00.000000000Z' },
+    { id: 'c', createdAt: 123 },
+    { id: 'b' },
+  ]
+  expect(validEventSort([])).toBe(true)
+  expect(sortEvents(input, []).map(row => row.id)).toEqual(['Z', 'z', 'a', 'b', 'c', 'd', 'f', 'h', 'm'])
+})
+
 test('T1 rejects invalid configurations and sorts by the default at the comparison boundary', () => {
-  expect(defaultEventSortCriteria).toEqual([date])
+  expect(defaultEventSortCriteria).toEqual([])
+  expect(Object.isFrozen(defaultEventSortCriteria)).toBe(true)
   const invalid = [
-    undefined, null, 'date-desc', {}, { 0: date, length: 1 }, [], [null], [['date', 'asc']],
+    undefined, null, 'date-desc', {}, { 0: date, length: 1 }, [null], [['date', 'asc']],
     [{ field: 'constructor', direction: 'asc' }], [{ field: 'date', direction: 1 }],
     [date, { ...date, direction: 'desc' }], [date, type, name, venue, date],
     [date, , name],
   ]
   for (const criteria of invalid) {
     expect(validEventSort(criteria)).toBe(false)
-    expect(sortEvents(rows, criteria).map(row => row.id)).toEqual(['x', 'Z', 'a', 'b'])
+    expect(sortEvents(rows, criteria).map(row => row.id)).toEqual(['Z', 'a', 'b', 'x'])
   }
   expect(sortEvents([], [type, name])).toEqual([])
   expect(sortEvents([rows[0]], [type, name])).toEqual([rows[0]])

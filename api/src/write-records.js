@@ -1,3 +1,5 @@
+import { FieldValue } from 'firebase-admin/firestore'
+import { formatCreatedAt } from './record-values.js'
 import { serverFirestore } from './firebase-admin.js'
 import { project, ticketResponse } from './read-records.js'
 import { CatalogError, catalogFields, validateCatalogBody, validWriteId } from './catalog-validation.js'
@@ -69,8 +71,9 @@ export async function writeRecord(collection, method, id, body, connection) {
   const db = connection?.db ?? serverFirestore()
   const source = db.collection(collection)
   const ref = create ? source.doc() : source.doc(id)
-  return db.runTransaction(async tx => {
+  const committed = await db.runTransaction(async tx => {
     let record = body
+    let createdAt
     if (!create) {
       const target = await tx.get(ref)
       if (!target.exists) throw new CatalogError(404, 'Record not found')
@@ -82,6 +85,7 @@ export async function writeRecord(collection, method, id, body, connection) {
       }
 
       const data = target.data()
+      createdAt = formatCreatedAt(data.createdAt)
       const current = Object.fromEntries(catalogFields[collection].map(key => [key, data[key]]))
       record = { ...current, ...body }
       validateCatalogBody(collection, record)
@@ -89,9 +93,16 @@ export async function writeRecord(collection, method, id, body, connection) {
 
     const parent = await checkParents(tx, db, collection, record)
     const version = await publishChange(tx, db, collection)
-    if (create) tx.create(ref, record)
+    if (create) tx.create(ref, { ...record, createdAt: FieldValue.serverTimestamp() })
     else tx.update(ref, body)
-    const result = { id: ref.id, ...record }
+    const result = { id: ref.id, ...record, createdAt }
     return { record: collection === 'tickets' ? ticketResponse(result, parent) : result, version }
   })
+  if (!create) return committed
+
+  // Resolve only the server transform. A later edit must not change this response.
+  const snapshot = await ref.get()
+  const createdAt = formatCreatedAt(snapshot.data()?.createdAt)
+  if (!createdAt) throw new Error('Unresolved creation timestamp')
+  return { ...committed, record: { ...committed.record, createdAt } }
 }

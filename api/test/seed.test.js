@@ -5,6 +5,7 @@ import { createServer } from 'node:net'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 import { parseOptions, generateData } from '../scripts/seed-data.js'
 import { newProgress, runSeed } from '../scripts/seed-store.js'
 
@@ -90,6 +91,7 @@ function fakeStore(hooks = {}) {
       return {
         create(ref, data) {
           assert.ok(!Object.hasOwn(data, 'id'))
+          assert.ok(FieldValue.serverTimestamp().isEqual(data.createdAt))
           pending.set(ref.path, data)
         },
         async commit() {
@@ -144,9 +146,16 @@ test('T6 path matching and default parent-first commits', async () => {
   assert.equal(store.docs.size, 1000)
   const rerun = fakeStore()
   for (const entry of store.docs) rerun.docs.set(...entry)
+  const [migrated, legacy] = [...rerun.docs.values()]
+  const time = new Timestamp(123, 456)
+  migrated.createdAt = time
+  delete legacy.createdAt
   const again = newProgress()
   await runSeed(defaults, rows, again, rerun)
   assert.deepEqual(again.skipped, progress.created)
+  assert.equal(migrated.createdAt, time)
+  assert.ok(!Object.hasOwn(legacy, 'createdAt'))
+  assert.deepEqual(rerun.commits, [])
   assert.equal(again.confirmedWrites, 0)
 })
 
@@ -156,7 +165,7 @@ test('T6 late conflict, lineup order mismatch or failed read prevents all writes
     const store = fakeStore({ read: n => { if (scenario === 'read' && n === 3) throw new Error(marker) } })
     if (scenario === 'extra') {
       const { id, ...fields } = rows.tickets.at(-1)
-      store.docs.set('tickets/' + id, { ...fields, extra: marker })
+      store.docs.set('tickets/' + id, { ...fields, createdAt: Timestamp.now(), extra: marker })
     }
     if (scenario === 'order') {
       const { id, ...fields } = rows.events[2]

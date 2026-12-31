@@ -9,7 +9,10 @@ Browser checks verified empty lists, missing details and loading and error state
 
 ## Open
 
-- `KI-infinite-scroll-1` (pagination) — Each page reflects a separate read. A record inserted before the current cursor may appear only after you leave and reopen the list. Deleting the previous page's last record still allows continuation.
+- `KI-catalog-sorting-scroll-1` (intermittent) — In the deleted-ticket PATCH race, the emulator returned gRPC 3 (invalid or closed transaction) instead of the expected application 404. All 11 write-records cases passed unchanged on fresh emulators. Monitor for recurrence. The cause remains unknown. See [F1](../work/done/catalog-sorting-scroll/test-report.md#failures).
+- `KI-catalog-sorting-scroll-2` (scope limitation) — [Local checks](../work/done/catalog-sorting-scroll/test-report.md#known-issues-to-record) did not verify the student-reported cloud backfill, deployed indexes or billing.
+
+- `KI-infinite-scroll-1` (pagination) — Each page reflects a separate read. GigTrack notifications rebuild loaded pages. Inserts before the cursor that bypass notifications, such as seed writes, may require reopening the list. Deleting the previous page's last record still allows continuation.
 - `KI-infinite-scroll-2` (Windows tooling) — A locked native module interrupted installation, and system npm omitted the Windows Rolldown binding. The isolated web install succeeded with Node 22.18.0, npm 10.9.3 and `ci --include=optional --ignore-scripts`. See the [installation notes](../work/done/infinite-scroll/test-report.md#failures-and-known-issues).
 - `KI-infinite-scroll-3` (coverage) — [Automated browser checks](../work/done/infinite-scroll/test-report.md#exploratory-checks) used Chromium 140 and disposable emulators. They did not cover screen readers or live cloud operation.
 

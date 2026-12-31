@@ -1,6 +1,6 @@
 import { FieldPath } from 'firebase-admin/firestore'
-import { isCalendarDate, isValidId } from './record-values.js'
-import { pageResponse } from './pagination.js'
+import { formatCreatedAt, isCalendarDate, isValidId } from './record-values.js'
+import { pageAnchor, pageResponse } from './pagination.js'
 export { isCalendarDate, isValidId } from './record-values.js'
 import { closeServerFirebase, serverFirestore } from './firebase-admin.js'
 
@@ -14,20 +14,21 @@ export function project(collection, snapshot) {
   const { id } = snapshot
   const data = snapshot.data()
   if (!data || !isValidId(id)) throw new Error('Missing or invalid document')
+  const createdAt = formatCreatedAt(data.createdAt)
 
   if (collection === 'artists' && typeof data.name === 'string') {
-    return { id, name: data.name }
+    return { id, createdAt, name: data.name }
   }
   if (collection === 'events') {
     const { name, venue, type, date, artistIds } = data
     if (typeof name === 'string' && typeof venue === 'string' &&
         ['concert', 'festival'].includes(type) && isCalendarDate(date) &&
         Array.isArray(artistIds) && artistIds.every(isValidId)) {
-      return { id, name, venue, type, date, artistIds }
+      return { id, createdAt, name, venue, type, date, artistIds }
     }
   }
   if (collection === 'tickets' && isValidId(data.eventId) && Number.isFinite(data.price)) {
-    return { id, eventId: data.eventId, price: data.price }
+    return { id, createdAt, eventId: data.eventId, price: data.price }
   }
   throw new Error('Invalid document fields')
 }
@@ -53,8 +54,8 @@ export async function readRecords(collection, id, page, { db } = getConnection()
   const detail = id !== undefined
   let docs
   if (page) {
-    let query = source.orderBy(FieldPath.documentId())
-    if (page.anchor) query = query.startAfter(page.anchor.id)
+    let query = source.orderBy(page.field, page.direction).orderBy(FieldPath.documentId(), page.direction)
+    if (page.anchor) query = query.startAfter(page.anchor.value, page.anchor.id)
     docs = (await query.limit(page.limit + 1).get()).docs
   } else {
     docs = detail ? [await source.doc(id).get()] : (await source.get()).docs
@@ -62,7 +63,11 @@ export async function readRecords(collection, id, page, { db } = getConnection()
   if (detail && !docs[0].exists) return null
 
   const visible = page ? docs.slice(0, page.limit) : docs
-  let rows = visible.map(doc => project(collection, doc))
+  let anchor
+  let rows = visible.map(doc => {
+    if (page) anchor = pageAnchor(page, doc)
+    return project(collection, doc)
+  })
   if (collection !== 'artists') {
     const events = collection === 'tickets'
       ? await referencedRecords(db, 'events', rows.map(row => row.eventId))
@@ -73,6 +78,6 @@ export async function readRecords(collection, id, page, { db } = getConnection()
       rows = rows.map(ticket => ticketResponse(ticket, byId.get(ticket.eventId)))
     }
   }
-  if (page) return pageResponse(page, rows, docs.length > page.limit)
+  if (page) return pageResponse(page, rows, docs.length > page.limit, anchor)
   return detail ? rows[0] : rows
 }

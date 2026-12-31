@@ -99,6 +99,48 @@ test.each(['page', 'detail'])('T7 ticket %s registers late event baselines and c
   expect(request).toHaveBeenCalledTimes(5)
 })
 
+test('T6 combined ticket and event bursts replace the loaded range once and supersede a pending second page', async () => {
+  const page = (start, nextCursor, size = 20) => ({ kind: 'success', data: {
+    items: Array.from({ length: size }, (_, i) => ({
+      id: String(start + i), eventId: 'show', price: start + i,
+      event: { name: 'Live', venue: 'Hall', date: '2028-02-29', type: 'concert' },
+    })), pagination: { hasMore: nextCursor !== null, nextCursor },
+  } })
+  const late = Promise.withResolvers()
+  catalogPage.mockResolvedValueOnce(page(0, 'old')).mockResolvedValueOnce(page(20, 'tail'))
+    .mockResolvedValueOnce(page(1, 'middle')).mockReturnValueOnce(late.promise)
+    .mockResolvedValueOnce(page(2, 'new')).mockResolvedValueOnce(page(22, null, 3))
+  catalog.setPageOrder('tickets', 'price-asc')
+  catalog.startRealtime()
+  snapshot()
+  let reader
+  mountReader(() => {
+    reader = useCatalogRead({ resource: 'tickets' })
+    return reader.state
+  })
+  await advance(0)
+  reader.loadMore()
+  await advance(0)
+  const original = reader.state.value.rows
+  expect(original).toHaveLength(40)
+  snapshot(0, 1, 0)
+  snapshot(0, 2, 1)
+  await advance(100)
+  expect(catalogPage).toHaveBeenCalledTimes(4)
+  expect(reader.state.value.rows).toBe(original)
+  reader.loadMore()
+  snapshot(0, 2, 2)
+  await advance(100)
+  expect(catalogPage.mock.calls[3][3].aborted).toBe(true)
+  late.resolve(page(21, 'obsolete'))
+  await advance(0)
+  expect(catalogPage.mock.calls.map(call => call[2])).toEqual([undefined, 'old', undefined, 'middle', undefined, 'new'])
+  expect(catalogPage.mock.calls.every(call => call[4] === 'price-asc')).toBe(true)
+  expect(reader.state.value.rows.map(row => row.price)).toEqual(Array.from({ length: 23 }, (_, i) => i + 2))
+  expect(reader.state.value.nextCursor).toBeNull()
+  expect(subscribeCatalog).toHaveBeenCalledOnce()
+})
+
 test('T7 local acknowledgement dispatches immediately, distinct event batch retries only once', async () => {
   catalog.startRealtime()
   snapshot()

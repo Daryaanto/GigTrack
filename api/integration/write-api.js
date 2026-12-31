@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import test from 'node:test'
 import app from '../src/app.js'
+import { Timestamp } from 'firebase-admin/firestore'
+import { formatCreatedAt } from '../src/record-values.js'
 import { requireEmulator } from '../src/firestore.js'
 import { closeServerFirebase, firebaseSettings, serverFirestore } from '../src/firebase-admin.js'
 import { generateData, parseOptions, validateData } from '../scripts/seed-data.js'
@@ -77,15 +79,21 @@ test('T4 authenticated HTTP writes and protected reads', async t => {
                 events: { name: 'Live', venue: 'Stage', date: '2028-02-29', type: 'concert', artistIds: [ids.artists] },
                 tickets: { eventId: ids.events, price: 12 }
               }[key]
-              const extra = key === 'tickets' ? { event: summary } : {}
+              const extra = { createdAt: null }
+              if (key === 'tickets') extra.event = summary
+              const storedMetadata = {}
               let id
               if (source === 'API') {
                 await request(user, 'POST', key, 403, fields)
                 await request(admin, 'POST', key, 400, { ...fields, id: 'spoof' })
+                await request(admin, 'POST', key, 400, { ...fields, createdAt: null })
                 const created = await request(admin, 'POST', key, 201, fields)
                 id = created.id
                 assert.match(id, /^[a-zA-Z0-9]{20}$/)
-                remember(key, id)
+                const snapshot = await remember(key, id).get()
+                storedMetadata.createdAt = snapshot.data().createdAt
+                assert.ok(storedMetadata.createdAt instanceof Timestamp)
+                extra.createdAt = formatCreatedAt(storedMetadata.createdAt)
                 assert.deepEqual(created, { id, ...fields, ...extra })
               } else {
                 id = source === 'seed' ? seedId : 'manual % ' + key
@@ -102,15 +110,16 @@ test('T4 authenticated HTTP writes and protected reads', async t => {
               await request(user, 'PATCH', path, 403, changes[key])
               await request(user, 'DELETE', path, 403)
               await request(admin, 'PATCH', path, 400, {})
+              await request(admin, 'PATCH', path, 400, { ...changes[key], createdAt: extra.createdAt })
               if (key === 'tickets') {
-                await request(admin, 'POST', key, 400, { ...fields, ...extra })
-                await request(admin, 'PATCH', path, 400, extra)
+                await request(admin, 'POST', key, 400, { ...fields, event: summary })
+                await request(admin, 'PATCH', path, 400, { event: summary })
               }
-              assert.deepEqual((await ref.get()).data(), fields)
+              assert.deepEqual((await ref.get()).data(), { ...fields, ...storedMetadata })
               const updated = { ...fields, ...changes[key] }
               assert.deepEqual(await request(admin, 'PATCH', path, 200, changes[key]), { id, ...updated, ...extra })
               assert.deepEqual(await request(user, 'GET', path, 200), { id, ...updated, ...extra })
-              assert.deepEqual((await ref.get()).data(), updated)
+              assert.deepEqual((await ref.get()).data(), { ...updated, ...storedMetadata })
               if (key === 'events') {
                 const { name, venue, date, type } = updated
                 summary = { name, venue, date, type }

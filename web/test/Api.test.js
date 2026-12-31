@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { apiGet, apiWrite } from '../src/api.js'
+import { apiGet, apiWrite, catalogPage } from '../src/api.js'
 
 let auth
 let request
@@ -10,6 +10,29 @@ beforeEach(() => {
   vi.stubGlobal('fetch', request)
 })
 afterEach(() => vi.unstubAllGlobals())
+
+test.each([['artists', 'name'], ['tickets', 'price']])(
+  'T5 %s serializes orders and cursors separately and retains the abort signal', async (resource, field) => {
+    const controller = new AbortController()
+    const { signal } = controller
+    for (const order of [undefined, 'newest', field + '-asc', field + '-desc']) {
+      await catalogPage(auth, resource, 'a&sort=x', signal, order)
+    }
+    const path = '/api/' + resource + '?page=1&limit=20'
+    const cursor = '&cursor=a%26sort%3Dx'
+    expect(request.mock.calls.map(([url]) => url)).toEqual([
+      path + cursor, path + cursor, path + '&sort=' + field + '-asc' + cursor,
+      path + '&sort=' + field + '-desc' + cursor,
+    ])
+    for (const [, options] of request.mock.calls) {
+      expect(options.signal).toBe(signal)
+      expect(options.headers.Authorization).toBe('Bearer first-token')
+    }
+    controller.abort()
+    expect(await catalogPage(auth, resource, undefined, signal, field + '-asc')).toEqual({ kind: 'cancelled' })
+    expect(request).toHaveBeenCalledTimes(4)
+    expect(() => catalogPage(auth, 'events')).toThrow(TypeError)
+  })
 
 const create = { method: 'POST', body: { name: 'Live' } }
 const remove = { method: 'DELETE', id: 'a %2F#' }

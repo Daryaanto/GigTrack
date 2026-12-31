@@ -33,7 +33,7 @@ for (const [collection, record] of Object.entries(examples)) {
       for (const body of [undefined, null, [], {}, 'string', true, 1, Object.create(record)]) {
         rejected(collection, body, partial)
       }
-      for (const key of ['id', 'ownerId', 'admin', '__proto__', 'constructor', 'unknown']) {
+      for (const key of ['id', 'createdAt', 'ownerId', 'admin', '__proto__', 'constructor', 'unknown']) {
         rejected(collection, { ...record, [key]: 'spoof' }, partial)
       }
     }
